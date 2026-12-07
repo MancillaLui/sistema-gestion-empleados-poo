@@ -1,0 +1,8 @@
+{
+  "python": "3.14.0",
+  "pruebas_aprobadas": 93,
+  "total_demo": 12193.62,
+  "pruebas_gui": "Seis vistas, cuatro formularios de modalidad, registro, edición y controles visibles a 1100x760.",
+  "revision_manual": "Resumen, empleados, edición de gerente, planillas, archivo e historial revisados en pantalla.",
+  "arquitectura": "Sin funciones de dominio a nivel de módulo; entidades, servicios, repositorio e interfaz en clases."
+}

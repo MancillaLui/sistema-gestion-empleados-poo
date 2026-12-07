@@ -1,0 +1,6 @@
+﻿Período;DNI;Nombre;Departamento;Modalidad;Bruto;Descuento;Neto
+2026-12;73456789;José Rojas;Soporte;Practicante;1025.00;0.00;1025.00
+2026-12;71234567;Luis Huamán;Soporte;Por horas;2587.50;336.38;2251.12
+2026-12;70123456;Ana Quispe;Ventas;En planilla;2750.00;357.50;2392.50
+2026-12;72345678;Rosa Cárdenas;Ventas;Gerente;7500.00;975.00;6525.00
+TOTAL;;;;;13862.50;1668.88;12193.62
