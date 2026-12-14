@@ -2,7 +2,7 @@
 
 **Proyecto:** Huamanga · Gestión de empleados  
 **Empresa del caso:** Comercial Huamanga S.A.C.  
-**Versión documentada:** aplicación de escritorio de la carpeta `sistema_empleados_desktop`  
+**Versión documentada:** aplicación de escritorio de la carpeta `Codigo`  
 **Propósito:** comprender y explicar cómo se aplican los cuatro pilares de la POO, las relaciones entre objetos y la organización del proyecto.
 
 Esta guía se basa en las clases implementadas. Los fragmentos que omiten partes del código se identifican como extractos o ejemplos didácticos. Los ejemplos de consola se ejecutan desde la carpeta principal del proyecto.
@@ -42,7 +42,7 @@ La solución orientada a objetos distribuye esas responsabilidades entre entidad
 - Un repositorio guarda y recupera los datos.
 - Una interfaz permite que el usuario ejecute las operaciones.
 
-La versión anterior, `sistema_empleados_poo`, conserva la comparación académica entre programación procedural y POO. Esta nueva versión gráfica utiliza los mismos conceptos de dominio y los extiende al almacenamiento y a las pantallas. Las cifras de métricas obtenidas para los archivos comparativos anteriores no describen automáticamente el tamaño o la complejidad de esta aplicación ampliada.
+La carpeta `comparativa` conserva la comparación académica entre programación procedural y POO. Esta nueva versión gráfica utiliza los mismos conceptos de dominio y los extiende al almacenamiento y a las pantallas. Las cifras de métricas obtenidas para los archivos comparativos anteriores no describen automáticamente el tamaño o la complejidad de esta aplicación ampliada.
 
 ## 2. Conceptos básicos con ejemplos del sistema
 
@@ -105,7 +105,7 @@ Las anotaciones `str`, `float`, `list[Empleado]` o `ClassVar` documentan los tip
 ## 3. Carpetas y archivos del proyecto
 
 ```text
-sistema_empleados_desktop/
+Codigo/
 ├── docs/
 │   └── EXPLICACION_POO.md
 ├── src/
@@ -114,15 +114,19 @@ sistema_empleados_desktop/
 │   ├── aplicacion.py
 │   ├── repositorio.py
 │   ├── planillas.py
-│   └── interfaz.py
+│   ├── componentes.py      # Estilo, botones y tabla
+│   ├── dialogos.py         # Formularios
+│   └── interfaz.py         # Vistas y navegación
 ├── tests/
 │   ├── __init__.py
+│   ├── test_revision.py
 │   └── test_sistema.py
 ├── datos/
 │   ├── huamanga.sqlite3
 │   ├── demostracion.sqlite3
 │   └── aplicacion.log
-├── resultados/
+├── verificar.py
+├── comparativa/
 │   ├── pruebas.txt
 │   ├── verificacion.json
 │   ├── planilla_ejemplo.csv
@@ -143,7 +147,7 @@ Los archivos de `datos/` se crean según las formas de inicio utilizadas. El paq
 | `docs/` | Explicación técnica y didáctica | Describe el diseño y sus fundamentos |
 | `tests/` | Pruebas automatizadas organizadas en clases | Verifica requisitos y comportamientos de los objetos |
 | `datos/` | Información persistida y errores | El repositorio transforma los registros en objetos al cargar |
-| `resultados/` | Evidencias y reportes de ejemplo | Permite revisar resultados sin confundirlos con lógica de negocio |
+| `comparativa/` | Programas de consola | Permite revisar resultados sin confundirlos con lógica de negocio |
 | `main.py` | Clase `Arranque` | Construye y conecta las dependencias principales |
 | `Iniciar.vbs`, `Iniciar.cmd` | Lanzadores para Windows | Abren el programa; no implementan reglas de empleados |
 | `requirements.txt` | Dependencia pytest para desarrollo | Configuración del entorno de pruebas |
@@ -263,7 +267,7 @@ En `EmpleadoPlanilla`, el aumento actualiza el sueldo y valida el nuevo resultad
 ```python
 def aumentar(self, porcentaje: float) -> None:
     self._sueldo_base = Validacion.numero(
-        self._sueldo_base * self.factor_aumento(porcentaje),
+        float(Decimal(str(self._sueldo_base)) * self.factor_aumento(porcentaje)),
         "Nuevo sueldo",
     )
 ```
@@ -367,7 +371,7 @@ La clase reutiliza el cálculo del sueldo base y suma el bono. No vuelve a imple
 
 ### 7.5. Herencia en la interfaz
 
-Ubicación: [src/interfaz.py](../src/interfaz.py).
+Vistas en [interfaz.py](../src/interfaz.py), formularios en [dialogos.py](../src/dialogos.py) y controles en [componentes.py](../src/componentes.py).
 
 - `AplicacionEscritorio` hereda de `tk.Tk` para representar la ventana principal.
 - `Tabla` y `Vista` heredan de `tk.Frame`.

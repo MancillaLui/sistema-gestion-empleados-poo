@@ -1,6 +1,6 @@
 # Huamanga · Gestión de empleados
 
-Aplicación de escritorio en **Python, Tkinter y SQLite**, organizada completamente en clases. Incluye gestión de empleados, departamentos, remuneraciones, planillas e historial. Esta versión gráfica es independiente de la entrega académica anterior, que permanece en `sistema_empleados_poo` con sus comparativas procedurales y métricas originales.
+Aplicación de escritorio en **Python, Tkinter y SQLite**, organizada completamente en clases. Incluye gestión de empleados, departamentos, remuneraciones, planillas e historial. La carpeta comparativa incluye los cuatro archivos del estudio. Ejecute python verificar.py para reproducir las cifras.
 
 Para estudiar los cuatro pilares, las clases, las carpetas y los recorridos de las operaciones, consulta la [explicación detallada de POO](docs/EXPLICACION_POO.md).
 
@@ -13,7 +13,7 @@ Para estudiar los cuatro pilares, las clases, las carpetas y los recorridos de l
 También puedes usar PowerShell:
 
 ```powershell
-cd "C:\Users\ALEJANDRO\Desktop\POO\ProyectoPOO\sistema_empleados_desktop"
+# Ejecute desde la carpeta que contiene main.py
 python main.py
 ```
 
@@ -60,7 +60,7 @@ Atajos: **Ctrl+N** abre el registro de empleados, **F5** actualiza la vista y **
 | Gerente | Sueldo base + bono fijo | Sobre el sueldo base; conserva el bono |
 | Practicante | Subvención mensual | Sobre la subvención |
 
-Se aplica el descuento ilustrativo del **13 %** a las modalidades regulares. El practicante no tiene descuento. Se conserva `round(bruto * (1 - 0.13), 2)` para salarios regulares y `round(subvencion, 2)` para practicantes. Los totales de la planilla usan `math.fsum` y se redondean a dos decimales. El descuento mostrado es la diferencia entre el bruto presentado y el neto para cuadrar cada fila.
+Se aplica el descuento ilustrativo del **13 %** a las modalidades regulares. El practicante no tiene descuento. El escritorio utiliza Decimal y redondeo al par para fijar los céntimos. Los prototipos de consola conservan round para mantener la línea base. Los totales de la planilla usan `math.fsum` y se redondean a dos decimales. El descuento mostrado es la diferencia entre el bruto presentado y el neto para cuadrar cada fila.
 
 Los datos de demostración incluyen el aumento del 10 % de Ana: Ana **2392.50**, Luis **2251.12**, Rosa **6525.00** y José, practicante, **1025.00**. Total: **S/ 12 193.62**; sin el practicante: **S/ 11 168.62**.
 
@@ -69,7 +69,7 @@ Validaciones: DNI de ocho dígitos ASCII y único en toda la empresa; nombres y 
 ## Arquitectura POO
 
 ```text
-sistema_empleados_desktop/
+Codigo/
 ├── main.py                 # Arranque: composición de las dependencias
 ├── Iniciar.vbs             # Lanzador gráfico de Windows
 ├── Iniciar.cmd             # Lanzador alternativo con consola
@@ -78,9 +78,12 @@ sistema_empleados_desktop/
 │   ├── aplicacion.py       # ServicioEmpleados: casos de uso
 │   ├── repositorio.py      # RepositorioEmpresa (ABC) y RepositorioSQLite
 │   ├── planillas.py        # Gestor, fotografía inmutable y exportador
-│   └── interfaz.py         # Aplicación, vistas, tablas y diálogos
+│   ├── componentes.py      # Estilo, botones y tabla
+│   ├── dialogos.py         # Formularios
+│   └── interfaz.py         # Vistas y navegación
 ├── tests/test_sistema.py   # Pruebas organizadas en clases
-├── resultados/             # Evidencias de prueba y reportes ficticios
+├── verificar.py
+├── comparativa/
 ├── datos/                  # Se crea en el primer inicio; bases y registro de errores
 └── requirements.txt        # Solo pytest para desarrollo
 ```
@@ -164,3 +167,18 @@ python -m venv .venv
 La suite verifica P01-P20, los cuatro pilares, validaciones, todas las modalidades, edición y traslado, aumentos por ámbito, filtros, persistencia al reabrir, conflictos entre ventanas, reversión de transacciones fallidas, respaldos recuperables, planillas inmutables, duplicados de cortes y exportaciones. La integración gráfica recorre las seis vistas en el tamaño mínimo y registra y edita un empleado desde los formularios.
 
 Las pruebas se ejecutan con bases temporales; no modifican la base habitual ni la demostración del usuario. La aplicación funciona sin conexión y mantiene el alcance de un sistema académico local. Las fórmulas siguen los supuestos del trabajo original y no incorporan asistencia, pagos bancarios ni obligaciones de un sistema laboral real.
+
+## Verificación reproducible
+
+Con Python 3.14 y Tk 8.6, desde la raíz del código y con el entorno activado:
+
+```powershell
+python -m pip install -r requirements.txt
+python verificar.py
+python -m coverage run --timid --source=. --omit="tests/*,comparativa/*,verificar.py" -m pytest -q
+python -m coverage report
+```
+
+La interfaz requiere una sesión gráfica. Los 93 casos de test_sistema.py y los 16 de test_revision.py usan bases temporales. Los seis ensayos de integridad comprueban las filas y la revisión, y el repositorio de prueba en memoria solo implementa las operaciones necesarias para el ensayo. El verificador compara netos por DNI y totales en los dos programas de consola y sus extensiones. También imprime métricas de Radon en este orden: archivo, bloques, complejidad media, máxima, MI, SLOC y esfuerzo de Halstead.
+
+Las referencias a resultados anteriores en la carpeta resultados del repositorio corresponden a la versión de partida. Para esta rama regenere las cifras con los comandos anteriores.
