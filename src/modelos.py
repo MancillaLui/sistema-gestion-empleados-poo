@@ -2,6 +2,7 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_HALF_EVEN
 from math import isfinite
 from typing import Any, ClassVar
 
@@ -81,11 +82,16 @@ class Empleado(ABC):
         """Expone una copia de los parámetros para edición y persistencia."""
         ...
 
+    @staticmethod
+    def centimos(valor: Decimal | float) -> float:
+        return float(Decimal(str(valor)).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN))
+
     def calcular_salario(self) -> float:
-        return round(self.calcular_bruto() * (1 - self.TASA_DESCUENTO), 2)
+        tasa = Decimal(str(self.TASA_DESCUENTO))
+        return self.centimos(Decimal(str(self.calcular_bruto())) * (1 - tasa))
 
     def descuento(self) -> float:
-        return round(round(self.calcular_bruto(), 2) - self.calcular_salario(), 2)
+        return self.centimos(Decimal(str(self.centimos(self.calcular_bruto()))) - Decimal(str(self.calcular_salario())))
 
     def tipo(self) -> str:
         return self.etiqueta
@@ -94,8 +100,8 @@ class Empleado(ABC):
         return {"dni": self.dni, "nombre": self.nombre, "tipo": self.codigo,
                 "parametros": self.parametros()}
 
-    def factor_aumento(self, porcentaje: float) -> float:
-        return 1 + Validacion.numero(porcentaje, "Porcentaje") / 100
+    def factor_aumento(self, porcentaje: float) -> Decimal:
+        return 1 + Decimal(str(Validacion.numero(porcentaje, "Porcentaje"))) / 100
 
 
 class EmpleadoPlanilla(Empleado):
@@ -111,7 +117,7 @@ class EmpleadoPlanilla(Empleado):
         return self._sueldo_base
 
     def aumentar(self, porcentaje: float) -> None:
-        self._sueldo_base = Validacion.numero(self._sueldo_base * self.factor_aumento(porcentaje), "Nuevo sueldo")
+        self._sueldo_base = Validacion.numero(float(Decimal(str(self._sueldo_base)) * self.factor_aumento(porcentaje)), "Nuevo sueldo")
 
     def parametros(self) -> dict[str, float | int]:
         return {"sueldo_base": self._sueldo_base}
@@ -132,10 +138,12 @@ class EmpleadoPorHoras(Empleado):
         self._tarifa_hora = Validacion.numero(tarifa_hora, "Tarifa por hora")
 
     def calcular_bruto(self) -> float:
-        return (min(self._horas, self.JORNADA) + max(self._horas - self.JORNADA, 0) * 1.25) * self._tarifa_hora
+        ordinarias = min(self._horas, self.JORNADA)
+        extras = max(self._horas - self.JORNADA, 0)
+        return float((ordinarias + Decimal("1.25") * extras) * Decimal(str(self._tarifa_hora)))
 
     def aumentar(self, porcentaje: float) -> None:
-        self._tarifa_hora = Validacion.numero(self._tarifa_hora * self.factor_aumento(porcentaje), "Nueva tarifa")
+        self._tarifa_hora = Validacion.numero(float(Decimal(str(self._tarifa_hora)) * self.factor_aumento(porcentaje)), "Nueva tarifa")
 
     def parametros(self) -> dict[str, float | int]:
         return {"horas": self._horas, "tarifa_hora": self._tarifa_hora}
@@ -151,7 +159,7 @@ class Gerente(EmpleadoPlanilla):
         self._bono = Validacion.numero(bono, "Bono")
 
     def calcular_bruto(self) -> float:
-        return super().calcular_bruto() + self._bono
+        return float(Decimal(str(super().calcular_bruto())) + Decimal(str(self._bono)))
 
     def parametros(self) -> dict[str, float | int]:
         return {**super().parametros(), "bono": self._bono}
@@ -170,10 +178,10 @@ class Practicante(Empleado):
         return self._subvencion
 
     def calcular_salario(self) -> float:
-        return round(self._subvencion, 2)
+        return self.centimos(self._subvencion)
 
     def aumentar(self, porcentaje: float) -> None:
-        self._subvencion = Validacion.numero(self._subvencion * self.factor_aumento(porcentaje), "Nueva subvención")
+        self._subvencion = Validacion.numero(float(Decimal(str(self._subvencion)) * self.factor_aumento(porcentaje)), "Nueva subvención")
 
     def parametros(self) -> dict[str, float | int]:
         return {"subvencion": self._subvencion}

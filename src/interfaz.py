@@ -14,112 +14,8 @@ from .modelos import Empleado
 from .planillas import ExportadorPlanilla, Planilla, Reloj
 
 
-class Tema:
-    FONDO = "#f3f6fa"
-    PAPEL = "#ffffff"
-    TEXTO = "#173042"
-    TENUE = "#6a7e90"
-    BORDE = "#dfe7ee"
-    LATERAL = "#102d3a"
-    VERDE = "#078578"
-    VERDE_CLARO = "#e6f5ef"
-    ROJO = "#b64848"
-
-    @classmethod
-    def aplicar(cls, raiz: tk.Tk) -> None:
-        raiz.configure(bg=cls.FONDO)
-        raiz.option_add("*Font", ("Segoe UI", 10))
-        estilo = ttk.Style(raiz)
-        estilo.theme_use("clam")
-        estilo.configure("TFrame", background=cls.FONDO)
-        estilo.configure("TLabel", background=cls.FONDO, foreground=cls.TEXTO)
-        estilo.configure("TEntry", padding=9, fieldbackground=cls.PAPEL, bordercolor=cls.BORDE)
-        estilo.configure("TCombobox", padding=8, fieldbackground=cls.PAPEL, bordercolor=cls.BORDE)
-        estilo.map("TCombobox", fieldbackground=[("readonly", cls.PAPEL)], selectbackground=[("readonly", cls.PAPEL)],
-                   selectforeground=[("readonly", cls.TEXTO)])
-        estilo.configure("Treeview", background=cls.PAPEL, fieldbackground=cls.PAPEL, foreground=cls.TEXTO,
-                         rowheight=40, borderwidth=0, font=("Segoe UI", 10))
-        estilo.configure("Treeview.Heading", background="#eaf0f5", foreground=cls.TENUE,
-                         padding=(10, 12), font=("Segoe UI", 9, "bold"), relief="flat")
-        estilo.map("Treeview", background=[("selected", "#d9eee9")], foreground=[("selected", cls.TEXTO)])
-        estilo.map("Treeview.Heading", background=[("active", "#dfe9ef")])
-        estilo.configure("Vertical.TScrollbar", background="#ccd8e2", troughcolor=cls.FONDO, borderwidth=0)
-
-
-class Componentes:
-    @staticmethod
-    def texto(padre: tk.Misc, texto: str = "", tamano: int = 10, color: str = Tema.TEXTO,
-              fondo: str | None = None, negrita: bool = False, **opciones: Any) -> tk.Label:
-        return tk.Label(padre, text=texto, font=("Segoe UI", tamano, "bold" if negrita else "normal"),
-                        fg=color, bg=fondo or padre.cget("bg"), **opciones)
-
-    @staticmethod
-    def boton(padre: tk.Misc, texto: str, comando: Callable[[], Any], primario: bool = False,
-              peligro: bool = False, **opciones: Any) -> tk.Button:
-        fondo = Tema.ROJO if peligro else Tema.VERDE if primario else "#e8eef4"
-        color = "white" if primario or peligro else Tema.TEXTO
-        boton = tk.Button(padre, text=texto, command=comando, bg=fondo, fg=color, relief="flat",
-                          activebackground="#126e66" if primario else "#d9e4ed", activeforeground=color,
-                          padx=16, pady=10, cursor="hand2", bd=0, font=("Segoe UI", 10, "bold"), **opciones)
-        return boton
-
-    @staticmethod
-    def dinero(valor: float) -> str:
-        return f"S/ {valor:,.2f}"
-
-    @staticmethod
-    def tarjeta(padre: tk.Misc, titulo: str, valor: str, detalle: str, color: str = Tema.VERDE) -> tk.Frame:
-        marco = tk.Frame(padre, bg=Tema.PAPEL, highlightbackground=Tema.BORDE, highlightthickness=1)
-        Componentes.texto(marco, titulo.upper(), 9, Tema.TENUE, negrita=True).pack(anchor="w", padx=20, pady=(17, 6))
-        Componentes.texto(marco, valor, 25, color, negrita=True).pack(anchor="w", padx=20)
-        Componentes.texto(marco, detalle, 9, Tema.TENUE).pack(anchor="w", padx=20, pady=(5, 18))
-        return marco
-
-
-class Tabla(tk.Frame):
-    """Tabla reutilizable con desplazamiento y ordenación por encabezados."""
-
-    def __init__(self, padre: tk.Misc, columnas: tuple[tuple[str, str, int], ...], alto: int = 4) -> None:
-        super().__init__(padre, bg=Tema.PAPEL, highlightbackground=Tema.BORDE, highlightthickness=1)
-        self.arbol = ttk.Treeview(self, columns=[c[0] for c in columnas], show="headings", height=alto, selectmode="browse")
-        self.arbol.grid(row=0, column=0, sticky="nsew")
-        vertical = ttk.Scrollbar(self, orient="vertical", command=self.arbol.yview)
-        vertical.grid(row=0, column=1, sticky="ns")
-        horizontal = ttk.Scrollbar(self, orient="horizontal", command=self.arbol.xview)
-        horizontal.grid(row=1, column=0, sticky="ew")
-        self.arbol.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
-        self.rowconfigure(0, weight=1)
-        self.columnconfigure(0, weight=1)
-        self._orden: dict[str, bool] = {}
-        for clave, etiqueta, ancho in columnas:
-            self.arbol.heading(clave, text=etiqueta, command=lambda c=clave: self.ordenar(c))
-            self.arbol.column(clave, width=ancho, minwidth=75, anchor="w", stretch=True)
-        self.arbol.tag_configure("par", background="#f7fafc")
-
-    def cargar(self, filas: list[tuple[str, tuple[Any, ...]]]) -> None:
-        self.arbol.delete(*self.arbol.get_children())
-        for indice, (identificador, valores) in enumerate(filas):
-            self.arbol.insert("", "end", iid=identificador, values=valores, tags=("par",) if indice % 2 else ())
-
-    def seleccion(self) -> str:
-        seleccion = self.arbol.selection()
-        if not seleccion:
-            raise ValueError("Selecciona primero una fila de la tabla.")
-        return seleccion[0]
-
-    def ordenar(self, columna: str) -> None:
-        def clave(identificador: str) -> tuple[int, Any]:
-            valor = self.arbol.set(identificador, columna)
-            try:
-                return 0, float(valor.replace("S/", "").replace(",", "").strip())
-            except ValueError:
-                return 1, valor.casefold()
-
-        inverso = self._orden.get(columna, False)
-        for indice, identificador in enumerate(sorted(self.arbol.get_children(), key=clave, reverse=inverso)):
-            self.arbol.move(identificador, "", indice)
-        self._orden[columna] = not inverso
-
+from .componentes import Tema, Componentes, Tabla
+from .dialogos import DialogoEmpleado, DialogoAumento, DialogoPlanilla
 
 class Vista(tk.Frame):
     titulo = ""
@@ -140,22 +36,22 @@ class Vista(tk.Frame):
 
 
 class VistaResumen(Vista):
-    titulo = "Todo tu equipo, en un lugar"
-    subtitulo = "Una vista clara de las personas y remuneraciones de tu empresa."
+    titulo = "Resumen mensual"
+    subtitulo = "Dotación y remuneraciones del período actual."
 
     def __init__(self, app: "AplicacionEscritorio") -> None:
         super().__init__(app)
         barra = self.barra()
-        Componentes.texto(barra, f"PANORAMA GENERAL  /  {Reloj.periodo()}", 9, Tema.TENUE, negrita=True).pack(side="left")
+        Componentes.texto(barra, f"PERÍODO  /  {Reloj.periodo()}", 9, Tema.TENUE, negrita=True).pack(side="left")
         Componentes.boton(barra, "+ Registrar empleado", lambda: DialogoEmpleado(app), True).pack(side="right")
         empresa = self.servicio.empresa
         planilla = self.servicio.planilla(Reloj.periodo())
         tarjetas = tk.Frame(self, bg=Tema.FONDO)
         tarjetas.pack(fill="x")
         datos = (
-            ("Trabajadores", str(len(empresa.todos())), "Cuatro modalidades disponibles", Tema.TEXTO),
-            ("Planilla neta estimada", Componentes.dinero(planilla.total), "Con los parámetros actuales", Tema.VERDE),
-            ("Departamentos", str(len(empresa.departamentos())), "Áreas de tu organización", Tema.TEXTO),
+            ("Trabajadores", str(len(empresa.todos())), "Personal registrado", Tema.TEXTO),
+            ("Planilla neta estimada", Componentes.dinero(planilla.total), "Después de descuentos", Tema.VERDE),
+            ("Departamentos", str(len(empresa.departamentos())), "Áreas registradas", Tema.TEXTO),
         )
         for indice, datos_tarjeta in enumerate(datos):
             tarjetas.columnconfigure(indice, weight=1, uniform="tarjetas")
@@ -167,30 +63,30 @@ class VistaResumen(Vista):
         paneles.rowconfigure(0, weight=1)
         izquierdo = tk.Frame(paneles, bg=Tema.PAPEL, highlightbackground=Tema.BORDE, highlightthickness=1)
         izquierdo.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
-        Componentes.texto(izquierdo, "Distribución del equipo", 14, negrita=True).pack(anchor="w", padx=22, pady=(20, 4))
+        Componentes.texto(izquierdo, "Composición del equipo", 14, negrita=True).pack(anchor="w", padx=22, pady=(20, 4))
         Componentes.texto(izquierdo, "Trabajadores por modalidad de contratación", 10, Tema.TENUE).pack(anchor="w", padx=22)
         conteo = Counter(e.codigo for e in empresa.todos())
-        maximo = max(conteo.values(), default=1)
+        total_personas = max(sum(conteo.values()), 1)
         for clase in self.servicio.catalogo.modalidades():
             fila = tk.Frame(izquierdo, bg=Tema.PAPEL)
-            fila.pack(fill="x", padx=22, pady=(18, 0))
+            fila.pack(fill="x", padx=22, pady=(10, 0))
             Componentes.texto(fila, clase.etiqueta, 10).pack(side="left")
-            Componentes.texto(fila, str(conteo[clase.codigo]), 10, negrita=True).pack(side="right")
-            progreso = tk.Canvas(izquierdo, height=9, bg="#edf2f6", highlightthickness=0)
+            Componentes.texto(fila, f"{conteo[clase.codigo]}     {conteo[clase.codigo] / total_personas:.0%}", 10, negrita=True).pack(side="right")
+            progreso = tk.Canvas(izquierdo, height=8, bg="#edf2f6", highlightthickness=0)
             progreso.pack(fill="x", padx=22, pady=(7, 0))
-            proporcion = conteo[clase.codigo] / maximo
+            proporcion = conteo[clase.codigo] / total_personas
             progreso.bind("<Configure>", lambda e, p=progreso, v=proporcion: self._barra(p, v))
         derecho = tk.Frame(paneles, bg=Tema.PAPEL, highlightbackground=Tema.BORDE, highlightthickness=1)
         derecho.grid(row=0, column=1, sticky="nsew")
-        Componentes.texto(derecho, "Tu próxima acción", 14, negrita=True).pack(anchor="w", padx=22, pady=(20, 12))
-        accesos = (("Gestionar mi equipo  →", "empleados"), ("Preparar una planilla  →", "planillas"),
-                   ("Organizar departamentos  →", "departamentos"), ("Consultar actividad  →", "historial"))
+        Componentes.texto(derecho, "Detalle del pago", 14, negrita=True).pack(anchor="w", padx=22, pady=(20, 10))
+        for rotulo, importe in (("Bruto", planilla.bruto), ("Descuentos", -planilla.descuentos), ("Neto", planilla.total)):
+            linea = tk.Frame(derecho, bg=Tema.PAPEL)
+            linea.pack(fill="x", padx=22, pady=6)
+            Componentes.texto(linea, rotulo, 10, Tema.TENUE).pack(side="left")
+            Componentes.texto(linea, Componentes.dinero(importe), 11, Tema.VERDE if rotulo == "Neto" else Tema.TEXTO, negrita=True).pack(side="right")
+        Componentes.boton(derecho, "Revisar planilla  →", lambda: app.mostrar("planillas"), True).pack(fill="x", padx=22, pady=10)
         if not empresa.todos():
-            accesos = accesos[:2]
-        for texto, destino in accesos:
-            Componentes.boton(derecho, texto, lambda d=destino: app.mostrar(d)).pack(fill="x", padx=22, pady=5)
-        if not empresa.todos():
-            Componentes.boton(derecho, "Cargar datos de ejemplo", lambda: self.ejecutar(self.servicio.cargar_demostracion), True).pack(fill="x", padx=22, pady=(20, 0))
+            Componentes.boton(derecho, "Cargar datos de ejemplo", lambda: self.ejecutar(self.servicio.cargar_demostracion), True).pack(fill="x", padx=22, pady=(0, 0))
 
     def _barra(self, canvas: tk.Canvas, proporcion: float) -> None:
         canvas.delete("all")
@@ -198,7 +94,7 @@ class VistaResumen(Vista):
 
 
 class VistaEmpleados(Vista):
-    titulo = "Personas que hacen la diferencia"
+    titulo = "Directorio de empleados"
     subtitulo = "Registra, consulta y actualiza la información de tu equipo."
 
     def __init__(self, app: "AplicacionEscritorio") -> None:
@@ -257,7 +153,7 @@ class VistaEmpleados(Vista):
 
 
 class VistaDepartamentos(Vista):
-    titulo = "Una organización bien conectada"
+    titulo = "Departamentos"
     subtitulo = "Administra las áreas y conoce el costo mensual de cada equipo."
 
     def __init__(self, app: "AplicacionEscritorio") -> None:
@@ -301,7 +197,7 @@ class VistaDepartamentos(Vista):
 
 
 class VistaPlanillas(Vista):
-    titulo = "Pagos claros, decisiones simples"
+    titulo = "Planilla mensual"
     subtitulo = "Prepara una planilla, revisa sus importes y archiva una copia del período."
 
     def __init__(self, app: "AplicacionEscritorio") -> None:
@@ -316,7 +212,7 @@ class VistaPlanillas(Vista):
         Componentes.boton(barra, "Preparar planilla", lambda: self.ejecutar(self.preparar, ""), True).pack(side="right")
         self.indicador = tk.StringVar()
         tk.Label(self, textvariable=self.indicador, bg=Tema.VERDE_CLARO, fg="#236c5e", padx=15, pady=14,
-                 anchor="w", font=("Segoe UI", 12, "bold")).pack(fill="x", pady=(0, 15))
+                 anchor="w", font=("Times New Roman", 12, "bold")).pack(fill="x", pady=(0, 15))
         self.tabla = Tabla(self, (("dni", "DNI", 90), ("nombre", "TRABAJADOR", 170), ("area", "ÁREA", 120),
                                  ("tipo", "MODALIDAD", 120), ("bruto", "BRUTO", 110), ("descuento", "DESCUENTO", 110), ("neto", "NETO", 110)))
         self.tabla.pack(fill="both", expand=True)
@@ -356,7 +252,7 @@ class VistaPlanillas(Vista):
 
 
 class VistaHistorial(Vista):
-    titulo = "Cada cambio tiene una historia"
+    titulo = "Historial de operaciones"
     subtitulo = "Consulta planillas archivadas y el registro de actividad del sistema."
 
     def __init__(self, app: "AplicacionEscritorio") -> None:
@@ -383,7 +279,7 @@ class VistaHistorial(Vista):
 
 
 class VistaConfiguracion(Vista):
-    titulo = "Tu empresa, a tu manera"
+    titulo = "Configuración"
     subtitulo = "Personaliza el nombre de la organización y protege tus registros."
 
     def __init__(self, app: "AplicacionEscritorio") -> None:
@@ -416,160 +312,6 @@ class VistaConfiguracion(Vista):
             self.app.notificar(f"Copia de seguridad creada: {ruta}")
 
 
-class Dialogo(tk.Toplevel):
-    """Base común para diálogos modales centrados y accesibles por teclado."""
-
-    def __init__(self, app: "AplicacionEscritorio", titulo: str, ancho: int = 560, alto: int = 640) -> None:
-        super().__init__(app)
-        self.app = app
-        self.servicio = app.servicio
-        self.title(titulo)
-        self.configure(bg=Tema.PAPEL)
-        self.resizable(False, False)
-        self.transient(app)
-        x = app.winfo_rootx() + max((app.winfo_width() - ancho) // 2, 0)
-        y = max(10, app.winfo_rooty() + (app.winfo_height() - alto) // 2)
-        self.geometry(f"{ancho}x{alto}+{x}+{y}")
-        self.bind("<Escape>", lambda e: self.destroy())
-        self.grab_set()
-        self.error = tk.StringVar()
-
-    def cabecera(self, titulo: str, descripcion: str) -> None:
-        Componentes.texto(self, titulo, 20, negrita=True).pack(anchor="w", padx=26, pady=(23, 5))
-        Componentes.texto(self, descripcion, 10, Tema.TENUE, wraplength=500, justify="left").pack(anchor="w", padx=26, pady=(0, 16))
-
-    def campo(self, padre: tk.Misc, etiqueta: str, variable: tk.StringVar, solo_lectura: bool = False) -> ttk.Entry:
-        Componentes.texto(padre, etiqueta, 10, Tema.TENUE).pack(anchor="w", pady=(8, 5))
-        entrada = ttk.Entry(padre, textvariable=variable, state="readonly" if solo_lectura else "normal")
-        entrada.pack(fill="x")
-        return entrada
-
-    def intentar(self, operacion: Callable[[], None]) -> None:
-        try:
-            operacion()
-        except (ValueError, OSError, sqlite3.Error) as error:
-            self.error.set(str(error))
-
-
-class DialogoEmpleado(Dialogo):
-    def __init__(self, app: "AplicacionEscritorio", empleado: Empleado | None = None) -> None:
-        super().__init__(app, "Editar empleado" if empleado else "Nuevo empleado", alto=735)
-        self.empleado = empleado
-        self.cabecera("Editar empleado" if empleado else "Sumar una persona al equipo",
-                      "Completa los datos y selecciona su modalidad de contratación.")
-        cuerpo = tk.Frame(self, bg=Tema.PAPEL)
-        cuerpo.pack(fill="x", padx=26)
-        self.dni = tk.StringVar(value=empleado.dni if empleado else "")
-        self.nombre = tk.StringVar(value=empleado.nombre if empleado else "")
-        self.area = tk.StringVar(value=self.servicio.empresa.area_de(empleado.dni) if empleado else "")
-        self.campo(cuerpo, "DNI · 8 dígitos" + (" · no editable" if empleado else ""), self.dni, bool(empleado)).focus_set()
-        self.campo(cuerpo, "Nombres y apellidos", self.nombre)
-        Componentes.texto(cuerpo, "Departamento · puedes escribir uno nuevo", 10, Tema.TENUE).pack(anchor="w", pady=(8, 5))
-        ttk.Combobox(cuerpo, textvariable=self.area, values=[d.nombre for d in self.servicio.empresa.departamentos()]).pack(fill="x")
-        clases = self.servicio.catalogo.modalidades()
-        self.tipo = tk.StringVar(value=empleado.tipo() if empleado else clases[0].etiqueta)
-        Componentes.texto(cuerpo, "Modalidad de contratación", 10, Tema.TENUE).pack(anchor="w", pady=(8, 5))
-        selector = ttk.Combobox(cuerpo, textvariable=self.tipo, values=[c.etiqueta for c in clases], state="readonly")
-        selector.pack(fill="x")
-        selector.bind("<<ComboboxSelected>>", lambda e: self.campos_modalidad())
-        self.dinamico = tk.Frame(cuerpo, bg=Tema.PAPEL)
-        self.dinamico.pack(fill="x", pady=(5, 0))
-        self.parametros: dict[str, tk.StringVar] = {}
-        self.borradores: dict[str, dict[str, str]] = {}
-        self.codigo_actual = ""
-        self.campos_modalidad()
-        acciones = tk.Frame(self, bg=Tema.PAPEL)
-        acciones.pack(side="bottom", fill="x", padx=26, pady=20)
-        Componentes.boton(acciones, "Guardar empleado", lambda: self.intentar(self.guardar), True).pack(side="right")
-        Componentes.boton(acciones, "Cancelar", self.destroy).pack(side="right", padx=10)
-        tk.Label(self, textvariable=self.error, wraplength=500, justify="left", bg=Tema.PAPEL,
-                 fg=Tema.ROJO).pack(side="bottom", fill="x", padx=26, pady=(8, 0))
-
-    def campos_modalidad(self) -> None:
-        if self.codigo_actual:
-            self.borradores[self.codigo_actual] = {k: v.get() for k, v in self.parametros.items()}
-        for widget in self.dinamico.winfo_children():
-            widget.destroy()
-        clase = next(c for c in self.servicio.catalogo.modalidades() if c.etiqueta == self.tipo.get())
-        self.codigo_actual = clase.codigo
-        originales = self.empleado.parametros() if self.empleado and self.empleado.codigo == clase.codigo else {}
-        valores = self.borradores.get(clase.codigo, originales)
-        self.parametros = {}
-        for campo in clase.campos:
-            variable = tk.StringVar(value=str(valores.get(campo.clave, "")))
-            self.parametros[campo.clave] = variable
-            self.campo(self.dinamico, campo.etiqueta, variable)
-            Componentes.texto(self.dinamico, campo.ayuda, 9, Tema.TENUE).pack(anchor="w", pady=(3, 0))
-        self.error.set("")
-
-    def guardar(self) -> None:
-        datos = {"dni": self.dni.get(), "nombre": self.nombre.get(), "tipo": self.codigo_actual,
-                 "parametros": {k: v.get() for k, v in self.parametros.items()}}
-        if self.empleado:
-            self.servicio.editar(self.empleado.dni, self.area.get(), datos)
-        else:
-            self.servicio.registrar(self.area.get(), datos)
-        self.destroy()
-        self.app.mostrar("empleados")
-        self.app.notificar("Empleado guardado correctamente.")
-
-
-class DialogoAumento(Dialogo):
-    def __init__(self, app: "AplicacionEscritorio", dni: str = "") -> None:
-        super().__init__(app, "Aplicar aumento", alto=455)
-        self.dni = dni
-        self.cabecera("Reconocer el trabajo del equipo", "El aumento modifica el sueldo base, la tarifa o la subvención. El bono del gerente se conserva.")
-        cuerpo = tk.Frame(self, bg=Tema.PAPEL)
-        cuerpo.pack(fill="x", padx=26)
-        empleado = self.servicio.empresa.buscar(dni) if dni else None
-        self.area = tk.StringVar(value="Toda la empresa")
-        if empleado:
-            Componentes.texto(cuerpo, f"{empleado.nombre} · {empleado.dni}", 12, negrita=True).pack(anchor="w", pady=10)
-        else:
-            Componentes.texto(cuerpo, "Alcance del aumento", 10, Tema.TENUE).pack(anchor="w", pady=(8, 5))
-            ttk.Combobox(cuerpo, textvariable=self.area, values=["Toda la empresa"] + [d.nombre for d in self.servicio.empresa.departamentos()], state="readonly").pack(fill="x")
-        self.porcentaje = tk.StringVar(value="10")
-        self.campo(cuerpo, "Porcentaje de aumento · mayor que 0 y hasta 100", self.porcentaje)
-        tk.Label(self, textvariable=self.error, wraplength=500, fg=Tema.ROJO, bg=Tema.PAPEL, justify="left").pack(fill="x", padx=26, pady=12)
-        acciones = tk.Frame(self, bg=Tema.PAPEL)
-        acciones.pack(side="bottom", fill="x", padx=26, pady=24)
-        Componentes.boton(acciones, "Revisar y aplicar", lambda: self.intentar(self.aplicar), True).pack(side="right")
-        Componentes.boton(acciones, "Cancelar", self.destroy).pack(side="right", padx=10)
-
-    def aplicar(self) -> None:
-        from .modelos import Validacion
-
-        porcentaje = Validacion.numero(self.porcentaje.get(), "Porcentaje")
-        if not 0 < porcentaje <= 100:
-            raise ValueError("El porcentaje debe ser mayor que 0 y hasta 100.")
-        area = "" if self.area.get() == "Toda la empresa" else self.area.get()
-        afectados = [self.servicio.empresa.buscar(self.dni)] if self.dni else self.servicio.filtrar(area=area)
-        if not afectados or afectados == [None]:
-            raise ValueError("No hay empleados en el alcance seleccionado.")
-        if messagebox.askyesno("Confirmar aumento", f"¿Aplicar un aumento del {porcentaje:g} % a {len(afectados)} trabajador(es)?\nSe guardará inmediatamente en el historial.", parent=self):
-            cantidad = self.servicio.aumentar(porcentaje, self.dni, area)
-            self.destroy()
-            self.app.mostrar(self.app.seccion)
-            self.app.notificar(f"Aumento del {porcentaje:g} % aplicado a {cantidad} trabajador(es).")
-
-
-class DialogoPlanilla(Dialogo):
-    def __init__(self, app: "AplicacionEscritorio", planilla: Planilla) -> None:
-        super().__init__(app, f"Planilla archivada · {planilla.periodo}", ancho=960, alto=600)
-        self.cabecera(f"Planilla {planilla.periodo} · {Componentes.dinero(planilla.total)}", f"{planilla.alcance} · {planilla.empresa} · Corte archivado e inmutable")
-        tabla = Tabla(self, (("dni", "DNI", 90), ("nombre", "NOMBRE", 170), ("area", "ÁREA", 120),
-                             ("tipo", "MODALIDAD", 130), ("bruto", "BRUTO", 110), ("descuento", "DESCUENTO", 110), ("neto", "NETO", 110)))
-        tabla.pack(fill="both", expand=True, padx=26, pady=12)
-        tabla.cargar([(f.dni, (f.dni, f.nombre, f.area, f.modalidad, Componentes.dinero(f.bruto),
-                              Componentes.dinero(f.descuento), Componentes.dinero(f.neto))) for f in planilla.filas])
-        acciones = tk.Frame(self, bg=Tema.PAPEL)
-        acciones.pack(fill="x", padx=26, pady=20)
-        Componentes.boton(acciones, "Exportar CSV", lambda: self.intentar(lambda: app.exportar(planilla, "csv", self))).pack(side="left")
-        Componentes.boton(acciones, "Reporte para imprimir", lambda: self.intentar(lambda: app.exportar(planilla, "html", self)), True).pack(side="left", padx=10)
-        Componentes.boton(acciones, "Cerrar", self.destroy).pack(side="right")
-        tk.Label(self, textvariable=self.error, fg=Tema.ROJO, bg=Tema.PAPEL).pack(fill="x", padx=26)
-
-
 class AplicacionEscritorio(tk.Tk):
     """Raíz de presentación: navegación y coordinación de las vistas."""
 
@@ -594,35 +336,35 @@ class AplicacionEscritorio(tk.Tk):
         lateral = tk.Frame(self, bg=Tema.LATERAL, width=224)
         lateral.pack(side="left", fill="y")
         lateral.pack_propagate(False)
-        Componentes.texto(lateral, "CH.", 35, "#66d1ba", negrita=True).pack(anchor="w", padx=26, pady=(30, 5))
+        Componentes.texto(lateral, "CH.", 34, "#79deda", negrita=True).pack(anchor="w", padx=26, pady=(22, 2))
         Componentes.texto(lateral, "HUAMANGA", 17, "white", negrita=True).pack(anchor="w", padx=26)
-        Componentes.texto(lateral, "Gestión de personas", 10, "#93afbb").pack(anchor="w", padx=26, pady=(3, 28))
+        Componentes.texto(lateral, "Recursos humanos", 10, "#93afbb").pack(anchor="w", padx=26, pady=(3, 28))
         tk.Frame(lateral, bg="#274653", height=1).pack(fill="x", padx=24, pady=(0, 25))
-        nombres = (("resumen", "01    Resumen"), ("empleados", "02    Empleados"), ("departamentos", "03    Departamentos"),
-                   ("planillas", "04    Planillas"), ("historial", "05    Historial"), ("configuracion", "06    Configuración"))
+        nombres = (("resumen", "▦    Resumen"), ("empleados", "♙    Empleados"), ("departamentos", "▤    Departamentos"),
+                   ("planillas", "▥    Planillas"), ("historial", "◷    Historial"), ("configuracion", "⚙    Configuración"))
         for clave, etiqueta in nombres:
             boton = tk.Button(lateral, text=etiqueta, command=lambda c=clave: self.navegar(c),
-                              anchor="w", bg=Tema.LATERAL, fg="#b7cbd4", activebackground="#204b59",
+                              anchor="w", bg=Tema.LATERAL, fg="#cfdbef", activebackground="#233c6e",
                               activeforeground="white", relief="flat", bd=0, padx=17, pady=14,
-                              cursor="hand2", font=("Segoe UI", 11))
+                              cursor="hand2", font=("Times New Roman", 11))
             boton.pack(fill="x", padx=12, pady=3)
             self.botones[clave] = boton
-        Componentes.texto(lateral, "PROYECTO POO\nPython · Edición de escritorio", 9, "#93afbb", justify="left").pack(side="bottom", anchor="w", padx=26, pady=25)
+        Componentes.texto(lateral, "SISTEMA DE PERSONAL\nAyacucho   /   Perú", 9, "#93afbb", justify="left").pack(side="bottom", anchor="w", padx=26, pady=25)
         if demostracion:
             Componentes.texto(lateral, "MODO DEMOSTRACIÓN\nDatos ficticios en una base aparte", 9, "#78d4bc", justify="left", wraplength=180).pack(side="bottom", anchor="w", padx=26, pady=10)
         principal = tk.Frame(self, bg=Tema.FONDO)
         principal.pack(side="left", fill="both", expand=True)
-        cabecera = tk.Frame(principal, bg=Tema.PAPEL, height=64)
+        cabecera = tk.Frame(principal, bg=Tema.PAPEL, height=54)
         cabecera.pack(fill="x")
         cabecera.pack_propagate(False)
         self.empresa_label = Componentes.texto(cabecera, servicio.empresa.razon_social, 11, negrita=True)
         self.empresa_label.pack(side="left", padx=28)
         Componentes.boton(cabecera, "Actualizar", lambda: self.navegar(self.seccion)).pack(side="right", padx=24, pady=10)
-        self.estado = tk.StringVar(value="Listo · Guardado automático activado")
+        self.estado = tk.StringVar(value="Guardado automático activo    ·    Ctrl+N  Nuevo empleado    ·    F5  Actualizar")
         tk.Label(principal, textvariable=self.estado, anchor="w", bg="#e9eff4", fg=Tema.TENUE,
-                 padx=28, pady=9, font=("Segoe UI", 9)).pack(side="bottom", fill="x")
+                 padx=28, pady=9, font=("Times New Roman", 9)).pack(side="bottom", fill="x")
         encabezado = tk.Frame(principal, bg=Tema.FONDO)
-        encabezado.pack(fill="x", padx=28, pady=(25, 20))
+        encabezado.pack(fill="x", padx=28, pady=(18, 14))
         self.titulo = Componentes.texto(encabezado, "", 24, negrita=True, anchor="w")
         self.titulo.pack(fill="x")
         self.subtitulo = Componentes.texto(encabezado, "", 10, Tema.TENUE, anchor="w")
@@ -638,7 +380,7 @@ class AplicacionEscritorio(tk.Tk):
         for widget in self.contenido.winfo_children():
             widget.destroy()
         for clave, boton in self.botones.items():
-            boton.configure(bg="#1e4d58" if clave == seccion else Tema.LATERAL, fg="white" if clave == seccion else "#b7cbd4")
+            boton.configure(bg="#2958ae" if clave == seccion else Tema.LATERAL, fg="white" if clave == seccion else "#cfdbef")
         clase = self.VISTAS[seccion]
         self.titulo.configure(text=clase.titulo)
         self.subtitulo.configure(text=clase.subtitulo)

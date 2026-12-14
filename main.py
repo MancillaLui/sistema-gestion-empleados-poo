@@ -1,6 +1,7 @@
 """Punto de entrada de la aplicación gráfica orientada a objetos."""
 
 import argparse
+import sys
 import logging
 from pathlib import Path
 import tkinter as tk
@@ -20,7 +21,7 @@ class Arranque:
         parser.add_argument("--demo", action="store_true", help="Abrir datos ficticios en una base separada.")
         parser.add_argument("--datos", type=Path, help="Ruta alternativa para la base SQLite.")
         opciones = parser.parse_args()
-        raiz = Path(__file__).resolve().parent
+        raiz = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
         carpeta = raiz / "datos"
         carpeta.mkdir(parents=True, exist_ok=True)
         logging.basicConfig(filename=carpeta / "aplicacion.log", encoding="utf-8", level=logging.WARNING,

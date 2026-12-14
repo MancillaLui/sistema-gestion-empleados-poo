@@ -76,7 +76,7 @@ class GestorPlanilla:
         empleados = empresa.listar_por_area(area) if area else empresa.todos()
         filas = tuple(FilaPlanilla(
             e.dni, e.nombre, empresa.area_de(e.dni), e.tipo(),
-            round(e.calcular_bruto(), 2), e.descuento(), e.calcular_salario(),
+            e.centimos(e.calcular_bruto()), e.descuento(), e.calcular_salario(),
         ) for e in sorted(empleados, key=lambda e: (empresa.area_de(e.dni).casefold(), e.nombre.casefold())))
         return Planilla(empresa.razon_social, periodo, area or "Toda la empresa", Reloj.ahora(), empresa.revision, filas)
 
@@ -110,17 +110,17 @@ class ExportadorPlanilla:
         documento = f"""<!doctype html><html lang="es"><meta charset="utf-8">
 <title>Planilla {escape(planilla.periodo)} - {escape(planilla.empresa)}</title>
 <style>
-body{{font:14px 'Segoe UI',sans-serif;color:#192d43;margin:44px}}small{{color:#62748b}}
+body{{font:17px 'Times New Roman',serif;color:#192d43;margin:44px}}small{{color:#62748b}}
 h1{{font-size:28px;margin:8px 0}}h2{{font-size:16px;font-weight:400;color:#62748b}}
 table{{border-collapse:collapse;width:100%;margin:28px 0}}th,td{{padding:12px 9px;text-align:left;border-bottom:1px solid #dde5ec}}
-th{{background:#eaf3f5;color:#176768}}.m{{text-align:right;font-variant-numeric:tabular-nums}}
-tfoot{{font-weight:700;background:#edf6f4}}.nota{{font-size:12px;color:#62748b}}
+th{{background:#14294a;color:white}}.m{{text-align:right;font-variant-numeric:tabular-nums}}
+tbody tr:nth-child(even){{background:#f2f6fb}}tfoot{{font-weight:700;background:#deebfa;border-top:2px solid #14294a}}.nota{{font-size:12px;color:#62748b}}
 @page{{size:A4 landscape;margin:15mm}}@media print{{body{{margin:0}}tr{{break-inside:avoid}}thead{{display:table-header-group}}}}
-</style><small>COMERCIAL HUAMANGA · GESTIÓN DE PERSONAS</small>
+</style><small>GESTIÓN DE PERSONAL &nbsp; / &nbsp; REMUNERACIONES</small>
 <h1>{escape(planilla.empresa)}</h1><h2>Planilla de remuneraciones · {escape(planilla.periodo)} · {escape(planilla.alcance)}</h2>
 <p>{len(planilla.filas)} trabajadores · Generada: {escape(planilla.fecha[:19].replace('T',' '))} (Perú)</p>
 <table><thead><tr><th>DNI</th><th>Trabajador</th><th>Departamento</th><th>Modalidad</th><th class="m">Bruto S/</th><th class="m">Descuento S/</th><th class="m">Neto S/</th></tr></thead>
 <tbody>{filas}</tbody><tfoot><tr><td colspan="4">TOTAL PLANILLA</td><td class="m">{planilla.bruto:,.2f}</td><td class="m">{planilla.descuentos:,.2f}</td><td class="m">{planilla.total:,.2f}</td></tr></tfoot></table>
 <p class="nota">Caso académico: descuento ilustrativo del 13 %; jornada regular de 160 h; recargo del 25 % por hora extra; practicantes sin descuento. Los importes se expresan en soles. El período etiqueta una fotografía de los parámetros actuales; no calcula asistencia histórica.</p>
-<p class="nota">Para imprimir o guardar como PDF, utiliza la opción Imprimir de tu navegador.</p></html>"""
+<p class="nota">Revisión {planilla.revision} · Documento académico con datos de la fecha de generación.</p></html>"""
         ruta.write_text(documento, encoding="utf-8")
