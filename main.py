@@ -16,18 +16,18 @@ from src.repositorio import RepositorioSQLite
 class Arranque:
     """Compone las dependencias concretas en un único punto de entrada."""
 
-    def ejecutar(self) -> None:
+    def ejecutar(self, argumentos=None, directorio=None) -> None:
         parser = argparse.ArgumentParser(description="Huamanga · Gestión de empleados POO")
         parser.add_argument("--demo", action="store_true", help="Abrir datos ficticios en una base separada.")
         parser.add_argument("--datos", type=Path, help="Ruta alternativa para la base SQLite.")
-        opciones = parser.parse_args()
+        opciones = parser.parse_args(argumentos)
         raiz = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
-        carpeta = raiz / "datos"
-        carpeta.mkdir(parents=True, exist_ok=True)
-        logging.basicConfig(filename=carpeta / "aplicacion.log", encoding="utf-8", level=logging.WARNING,
-                            format="%(asctime)s %(levelname)s %(message)s")
-        ruta = opciones.datos or carpeta / ("demostracion.sqlite3" if opciones.demo else "huamanga.sqlite3")
+        carpeta = opciones.datos.parent if opciones.datos else (directorio or raiz) / "datos"
         try:
+            carpeta.mkdir(parents=True, exist_ok=True)
+            logging.basicConfig(filename=carpeta / "aplicacion.log", encoding="utf-8", level=logging.WARNING,
+                            format="%(asctime)s %(levelname)s %(message)s")
+            ruta = opciones.datos or carpeta / ("demostracion.sqlite3" if opciones.demo else "huamanga.sqlite3")
             catalogo = CatalogoModalidades()
             repositorio = RepositorioSQLite(ruta, catalogo)
             servicio = ServicioEmpleados(repositorio, catalogo)

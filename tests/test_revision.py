@@ -6,12 +6,12 @@ import pytest
 
 from src.aplicacion import ServicioEmpleados
 from src.modelos import CatalogoModalidades, Empleado, EmpleadoPlanilla, Empresa, Gerente, Practicante
-from src.repositorio import RepositorioEmpresa, RepositorioSQLite
+from src.repositorio import RepositorioPersonal, RepositorioSQLite
 from src.interfaz import AplicacionEscritorio, DialogoEmpleado
 from src.componentes import Tabla, Componentes
 
 
-class Memoria(RepositorioEmpresa):
+class Memoria(RepositorioPersonal):
     """Doble de prueba limitado a la carga y al guardado del agregado."""
     def __init__(self):
         self.estado = Empresa()
@@ -22,11 +22,6 @@ class Memoria(RepositorioEmpresa):
     def guardar(self, empresa, accion, detalle):
         empresa.revision += 1
         self.estado = deepcopy(empresa)
-
-    def _fuera_del_ensayo(self, *args):
-        raise NotImplementedError
-
-    guardar_planilla = planillas = obtener_planilla = historial = respaldo = _fuera_del_ensayo
 
 
 @pytest.fixture
@@ -84,19 +79,7 @@ class TestExperimentos:
 
     @pytest.mark.parametrize("entrada,salida", [("2.675", 2.68), ("2.685", 2.68), ("2251.125", 2251.12)])
     def test_redondeo(self, entrada, salida):
-        assert Empleado.centimos(Decimal(entrada)) == salida
-
-
-@pytest.fixture(scope="class")
-def raiz(tmp_path_factory):
-    ruta = tmp_path_factory.mktemp("sesion") / "personal.db"
-    c = CatalogoModalidades()
-    app = AplicacionEscritorio(ServicioEmpleados(RepositorioSQLite(ruta, c), c), ruta, True)
-    app.geometry("1100x760")
-    try:
-        yield app
-    finally:
-        app.destroy()
+        assert Empleado.centimos(Decimal(entrada)) == Decimal(str(salida))
 
 
 @pytest.fixture
@@ -145,4 +128,3 @@ class TestPantallas:
         assert tabla.arbol.get_children() == ("b", "a")
         tabla.ordenar("monto")
         assert tabla.arbol.get_children() == ("a", "b")
-

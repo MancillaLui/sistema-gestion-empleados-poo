@@ -2,16 +2,42 @@
 
 from collections.abc import Callable
 from typing import Any
+from copy import deepcopy
+from decimal import Decimal
+from dataclasses import dataclass
 
-from .modelos import CatalogoModalidades, Empleado, Empresa, Validacion
+from .modelos import Alcance, Destino, CatalogoModalidades, Empleado, Empresa, Validacion
 from .planillas import GestorPlanilla, Planilla
-from .repositorio import RepositorioEmpresa
+from .repositorio import RepositorioPersonal
+
+
+@dataclass(frozen=True)
+class Cambio:
+    dni: str
+    nombre: str
+    unidad: str
+    antes: Decimal
+    despues: Decimal
+    diferencia_neta: Decimal
+
+
+@dataclass(frozen=True)
+class Simulacion:
+    revision: int
+    porcentaje: Decimal
+    dni: str
+    area: Destino
+    filas: tuple[Cambio, ...]
+
+    @property
+    def incremento_neto(self):
+        return sum(f.diferencia_neta for f in self.filas)
 
 
 class ServicioEmpleados:
     """Coordina operaciones atómicas mediante un repositorio intercambiable."""
 
-    def __init__(self, repositorio: RepositorioEmpresa, catalogo: CatalogoModalidades) -> None:
+    def __init__(self, repositorio: RepositorioPersonal, catalogo: CatalogoModalidades) -> None:
         self.repositorio = repositorio
         self.catalogo = catalogo
         self.empresa = repositorio.cargar()
@@ -75,31 +101,46 @@ class ServicioEmpleados:
 
         self._ejecutar("Empresa actualizada", razon_social, operacion)
 
-    def filtrar(self, texto: str = "", area: str = "", modalidad: str = "") -> list[Empleado]:
+    def filtrar(self, texto: str = "", area: Destino = Alcance.GLOBAL, modalidad: str = "") -> list[Empleado]:
         consulta = texto.strip().casefold()
-        empleados = self.empresa.listar_por_area(area) if area else self.empresa.todos()
+        empleados = [e for _, grupo in self.empresa.grupos(area) for e in grupo]
         return sorted((e for e in empleados if (not modalidad or e.codigo == modalidad)
                        and (consulta in e.dni or consulta in e.nombre.casefold())), key=lambda e: e.nombre.casefold())
 
-    def aumentar(self, porcentaje: float, dni: str = "", area: str = "") -> int:
-        porcentaje = Validacion.numero(porcentaje, "Porcentaje")
-        if porcentaje <= 0 or porcentaje > 100:
+    def simular(self, porcentaje, dni: str = "", area: Destino = Alcance.GLOBAL) -> Simulacion:
+        tasa = Validacion.numero(porcentaje, "Porcentaje")
+        if not 0 < tasa <= 100:
             raise ValueError("Para registrar un aumento usa un porcentaje mayor que 0 y hasta 100.")
-        cantidad = 0
+        grupo = [self.empresa.buscar(dni)] if dni else self.filtrar(area=area)
+        if not grupo or grupo == [None]:
+            raise ValueError("No hay empleados en el alcance seleccionado.")
+        filas = []
+        for actual in grupo:
+            copia = deepcopy(actual)
+            copia.aumentar(tasa)
+            llave = next(k for k in actual.parametros() if k not in ("horas", "bono"))
+            unidad = "S/ por hora" if llave == "tarifa_hora" else "S/ al mes"
+            filas.append(Cambio(actual.dni, actual.nombre, unidad, actual.parametros()[llave],
+                                copia.parametros()[llave], copia.calcular_salario() - actual.calcular_salario()))
+        return Simulacion(self.empresa.revision, tasa, dni, area, tuple(filas))
 
-        def operacion(empresa: Empresa) -> None:
-            nonlocal cantidad
-            empleados = [empresa.buscar(dni)] if dni else (empresa.listar_por_area(area) if area else empresa.todos())
-            if not empleados or empleados == [None]:
-                raise ValueError("No hay empleados en el alcance seleccionado.")
-            for empleado in empleados:
-                empleado.aumentar(porcentaje)
-            cantidad = len(empleados)
+    def confirmar(self, vista: Simulacion) -> int:
+        if (self.empresa.revision != vista.revision or
+                vista != self.simular(vista.porcentaje, vista.dni, vista.area)):
+            raise ValueError("Los datos cambiaron. Vuelve a simular el aumento.")
 
-        self._ejecutar("Aumento aplicado", f"{porcentaje:g} % · {dni or area or 'Toda la empresa'}", operacion)
-        return cantidad
+        def aplicar(empresa):
+            for fila in vista.filas:
+                empresa.buscar(fila.dni).aumentar(vista.porcentaje)
 
-    def planilla(self, periodo: str, area: str = "") -> Planilla:
+        alcance = "Toda la empresa" if vista.area is Alcance.GLOBAL else f"Área · {vista.area}"
+        self._ejecutar("Aumento aplicado", f"{vista.porcentaje:g} % · {vista.dni or alcance}", aplicar)
+        return len(vista.filas)
+
+    def aumentar(self, porcentaje, dni: str = "", area: Destino = Alcance.GLOBAL) -> int:
+        return self.confirmar(self.simular(porcentaje, dni, area))
+
+    def planilla(self, periodo: str, area: Destino = Alcance.GLOBAL) -> Planilla:
         return GestorPlanilla().generar(self.empresa, periodo, area)
 
     def cargar_demostracion(self) -> None:

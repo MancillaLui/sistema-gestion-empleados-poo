@@ -14,7 +14,9 @@ from .modelos import Empleado
 from .planillas import ExportadorPlanilla, Planilla, Reloj
 
 
-from .componentes import Tema, Componentes, Tabla
+from .componentes import Tema, Componentes, Tabla, SelectorArea
+from .modelos import Alcance
+from .repositorio import RepositorioPlanillas, RepositorioAuditoria
 from .dialogos import DialogoEmpleado, DialogoAumento, DialogoPlanilla
 
 class Vista(tk.Frame):
@@ -57,7 +59,7 @@ class VistaResumen(Vista):
             tarjetas.columnconfigure(indice, weight=1, uniform="tarjetas")
             Componentes.tarjeta(tarjetas, *datos_tarjeta).grid(row=0, column=indice, sticky="nsew", padx=(0, 14 if indice < 2 else 0))
         paneles = tk.Frame(self, bg=Tema.FONDO)
-        paneles.pack(fill="both", expand=True, pady=20)
+        paneles.pack(fill="both", expand=True, pady=14)
         paneles.columnconfigure(0, weight=3)
         paneles.columnconfigure(1, weight=2)
         paneles.rowconfigure(0, weight=1)
@@ -78,12 +80,22 @@ class VistaResumen(Vista):
             progreso.bind("<Configure>", lambda e, p=progreso, v=proporcion: self._barra(p, v))
         derecho = tk.Frame(paneles, bg=Tema.PAPEL, highlightbackground=Tema.BORDE, highlightthickness=1)
         derecho.grid(row=0, column=1, sticky="nsew")
-        Componentes.texto(derecho, "Detalle del pago", 14, negrita=True).pack(anchor="w", padx=22, pady=(20, 10))
+        Componentes.texto(derecho, "Detalle del pago", 14, negrita=True).pack(anchor="w", padx=22, pady=(14, 6))
         for rotulo, importe in (("Bruto", planilla.bruto), ("Descuentos", -planilla.descuentos), ("Neto", planilla.total)):
             linea = tk.Frame(derecho, bg=Tema.PAPEL)
-            linea.pack(fill="x", padx=22, pady=6)
+            linea.pack(fill="x", padx=22, pady=4)
             Componentes.texto(linea, rotulo, 10, Tema.TENUE).pack(side="left")
             Componentes.texto(linea, Componentes.dinero(importe), 11, Tema.VERDE if rotulo == "Neto" else Tema.TEXTO, negrita=True).pack(side="right")
+        importes = Counter()
+        for fila in planilla.filas:
+            importes[fila.area] += fila.neto
+        if importes:
+            Componentes.texto(derecho, "NETO POR DEPARTAMENTO" if len(importes) <= 3 else "TRES ÁREAS CON MAYOR NETO", 9, Tema.TENUE, negrita=True).pack(anchor="w", padx=22, pady=(6, 2))
+            for area, neto in importes.most_common(3):
+                linea = tk.Frame(derecho, bg=Tema.PAPEL)
+                linea.pack(fill="x", padx=22, pady=2)
+                Componentes.texto(linea, Componentes.dinero(neto), 10, Tema.VERDE, negrita=True).pack(side="right")
+                Componentes.texto(linea, area, 10).pack(side="left")
         Componentes.boton(derecho, "Revisar planilla  →", lambda: app.mostrar("planillas"), True).pack(fill="x", padx=22, pady=10)
         if not empresa.todos():
             Componentes.boton(derecho, "Cargar datos de ejemplo", lambda: self.ejecutar(self.servicio.cargar_demostracion), True).pack(fill="x", padx=22, pady=(0, 0))
@@ -111,11 +123,12 @@ class VistaEmpleados(Vista):
         self.modalidad = tk.StringVar(value="Todas las modalidades")
         buscador = ttk.Entry(filtros, textvariable=self.busqueda, width=29)
         buscador.pack(side="left", fill="x", expand=True, padx=(0, 10))
-        areas = ["Todos los departamentos"] + [d.nombre for d in self.servicio.empresa.departamentos()]
-        ttk.Combobox(filtros, textvariable=self.area, values=areas, state="readonly", width=25).pack(side="left", padx=(0, 10))
+        self.selector = SelectorArea(filtros, self.servicio.empresa, self.area, "Todos los departamentos", width=24)
+        self.selector.pack(side="left", padx=(0, 10))
+        self.buscador = buscador
         modalidades = ["Todas las modalidades"] + [c.etiqueta for c in self.servicio.catalogo.modalidades()]
         ttk.Combobox(filtros, textvariable=self.modalidad, values=modalidades, state="readonly", width=21).pack(side="left")
-        Componentes.texto(self, "Busca por nombre o DNI · Haz doble clic en una fila para editar.", 9, Tema.TENUE).pack(anchor="w", pady=(0, 10))
+        Componentes.texto(self, "Ctrl+F para buscar por nombre o DNI · Haz doble clic en una fila para editar.", 9, Tema.TENUE).pack(anchor="w", pady=(0, 10))
         self.tabla = Tabla(self, (("dni", "DNI", 95), ("nombre", "TRABAJADOR", 190), ("area", "DEPARTAMENTO", 140),
                                  ("tipo", "MODALIDAD", 130), ("bruto", "BRUTO", 110), ("neto", "NETO MENSUAL", 130)))
         self.tabla.pack(fill="both", expand=True)
@@ -128,9 +141,10 @@ class VistaEmpleados(Vista):
 
     def refrescar(self) -> None:
         codigo = next((c.codigo for c in self.servicio.catalogo.modalidades() if c.etiqueta == self.modalidad.get()), "")
-        area = "" if self.area.get() == "Todos los departamentos" else self.area.get()
+        area = self.selector.destino()
         empleados = self.servicio.filtrar(self.busqueda.get(), area, codigo)
-        self.tabla.cargar([(e.dni, (e.dni, e.nombre, self.servicio.empresa.area_de(e.dni), e.tipo(),
+        areas = {e.dni: a for a, grupo in self.servicio.empresa.grupos() for e in grupo}
+        self.tabla.cargar([(e.dni, (e.dni, e.nombre, areas[e.dni], e.tipo(),
                                    Componentes.dinero(e.calcular_bruto()), Componentes.dinero(e.calcular_salario()))) for e in empleados])
         self.resumen.set(f"{len(empleados)} resultados de {len(self.servicio.empresa.todos())} trabajadores")
 
@@ -207,42 +221,42 @@ class VistaPlanillas(Vista):
         barra = self.barra()
         Componentes.texto(barra, "Período (AAAA-MM)", 10).pack(side="left", padx=(0, 8))
         ttk.Entry(barra, textvariable=self.periodo, width=10).pack(side="left", padx=(0, 12))
-        areas = ["Toda la empresa"] + [d.nombre for d in self.servicio.empresa.departamentos()]
-        ttk.Combobox(barra, textvariable=self.area, values=areas, state="readonly", width=24).pack(side="left")
+        self.selector = SelectorArea(barra, self.servicio.empresa, self.area, width=25)
+        self.selector.pack(side="left")
         Componentes.boton(barra, "Preparar planilla", lambda: self.ejecutar(self.preparar, ""), True).pack(side="right")
         self.indicador = tk.StringVar()
-        tk.Label(self, textvariable=self.indicador, bg=Tema.VERDE_CLARO, fg="#236c5e", padx=15, pady=14,
+        tk.Label(self, textvariable=self.indicador, bg=Tema.VERDE_CLARO, fg="#236c5e", padx=15, pady=11,
                  anchor="w", font=("Times New Roman", 12, "bold")).pack(fill="x", pady=(0, 15))
-        self.tabla = Tabla(self, (("dni", "DNI", 90), ("nombre", "TRABAJADOR", 170), ("area", "ÁREA", 120),
-                                 ("tipo", "MODALIDAD", 120), ("bruto", "BRUTO", 110), ("descuento", "DESCUENTO", 110), ("neto", "NETO", 110)))
+        self.tabla = Tabla(self, (("dni", "DNI", 84), ("nombre", "TRABAJADOR", 155), ("area", "ÁREA", 101),
+                                 ("tipo", "MODALIDAD", 117), ("bruto", "BRUTO", 105), ("descuento", "DESCUENTO", 113), ("neto", "NETO", 106)))
         self.tabla.pack(fill="both", expand=True)
         acciones = tk.Frame(self, bg=Tema.FONDO)
         acciones.pack(fill="x", pady=18)
         Componentes.boton(acciones, "Archivar planilla", lambda: self.ejecutar(self.archivar, ""), True).pack(side="left")
         Componentes.boton(acciones, "Exportar CSV", lambda: self.ejecutar(lambda: self.exportar("csv"), "")).pack(side="left", padx=10)
         Componentes.boton(acciones, "Reporte para imprimir", lambda: self.ejecutar(lambda: self.exportar("html"), "")).pack(side="left")
-        Componentes.boton(acciones, "Aumento por área / global", lambda: DialogoAumento(app)).pack(side="right")
+        Componentes.boton(acciones, "Aumento colectivo", lambda: DialogoAumento(app, destino=self.selector.destino())).pack(side="right")
         Componentes.texto(self, "El período etiqueta los importes actuales. Para consultar un corte anterior, ve a Historial.", 9, Tema.TENUE).pack(anchor="w")
         self.preparar()
 
     def preparar(self) -> None:
         self.servicio.actualizar()
-        area = "" if self.area.get() == "Toda la empresa" else self.area.get()
+        area = self.selector.destino()
         self.planilla = self.servicio.planilla(self.periodo.get().strip(), area)
         self.tabla.cargar([(f.dni, (f.dni, f.nombre, f.area, f.modalidad,
                            Componentes.dinero(f.bruto), Componentes.dinero(f.descuento), Componentes.dinero(f.neto))) for f in self.planilla.filas])
-        self.indicador.set(f"{self.planilla.periodo}  ·  {self.planilla.alcance}  ·  {len(self.planilla.filas)} trabajadores     |     Neto: {Componentes.dinero(self.planilla.total)}")
+        self.indicador.set(f"{self.planilla.periodo}  ·  {self.planilla.etiqueta}  ·  {len(self.planilla.filas)} trabajadores     |     Neto: {Componentes.dinero(self.planilla.total)}")
 
     def comprobar(self) -> None:
-        area = "" if self.area.get() == "Toda la empresa" else self.area.get()
-        if self.periodo.get().strip() != self.planilla.periodo or (area or "Toda la empresa") != self.planilla.alcance:
+        area = self.selector.destino()
+        if self.periodo.get().strip() != self.planilla.periodo or area != (Alcance.GLOBAL if self.planilla.clase == "global" else self.planilla.alcance):
             raise ValueError("Cambiaste los filtros. Pulsa Preparar planilla antes de continuar.")
         if not self.planilla.filas:
             raise ValueError("No hay empleados para generar una planilla.")
 
     def archivar(self) -> None:
         self.comprobar()
-        identificador = self.servicio.repositorio.guardar_planilla(self.planilla)
+        identificador = self.app.archivo.guardar_planilla(self.planilla)
         self.app.notificar(f"Planilla #{identificador} archivada. Disponible en Historial.")
         messagebox.showinfo("Planilla archivada", f"Se guardó el corte #{identificador} de {self.planilla.periodo}.\nLos cambios futuros no alterarán esta planilla.", parent=self)
 
@@ -263,18 +277,29 @@ class VistaHistorial(Vista):
         self.planillas = Tabla(self, (("id", "N.º", 55), ("periodo", "PERÍODO", 100), ("alcance", "ALCANCE", 190),
                                      ("cantidad", "PERSONAS", 90), ("neto", "NETO", 140), ("fecha", "ARCHIVADA EN", 180)), alto=3)
         self.planillas.pack(fill="both", expand=True)
-        self.planillas.cargar([(str(p["id"]), (p["id"], p["periodo"], p["alcance"], p["trabajadores"],
-                                              Componentes.dinero(p["total"]), p["fecha"][:19].replace("T", " ")))
-                               for p in self.servicio.repositorio.planillas()])
+        self.consulta = tk.StringVar()
+        ttk.Entry(barra, textvariable=self.consulta, width=22).pack(side="right", padx=12)
+        Componentes.texto(barra, "Filtrar por período o área", 10, Tema.TENUE).pack(side="right")
+        self.cortes = self.app.archivo.planillas()
+        self.consulta.trace_add("write", lambda *_: self.filtrar())
+        self.filtrar()
+        self.planillas.arbol.bind("<Return>", lambda _: self.ejecutar(self.abrir, ""))
         self.planillas.arbol.bind("<Double-1>", lambda e: self.ejecutar(self.abrir, ""))
-        Componentes.texto(self, "ACTIVIDAD RECIENTE · HASTA 500 OPERACIONES", 10, Tema.TENUE, negrita=True).pack(anchor="w", pady=(24, 12))
-        actividad = Tabla(self, (("fecha", "FECHA (PERÚ)", 180), ("accion", "OPERACIÓN", 190), ("detalle", "DETALLE", 450)), alto=3)
+        Componentes.texto(self, "ACTIVIDAD RECIENTE · HASTA 500 OPERACIONES", 10, Tema.TENUE, negrita=True).pack(anchor="w", pady=(18, 10))
+        actividad = Tabla(self, (("fecha", "FECHA (PERÚ)", 170), ("accion", "OPERACIÓN", 180), ("detalle", "DETALLE", 420)), alto=3)
         actividad.pack(fill="both", expand=True)
         actividad.cargar([(str(h["id"]), (h["fecha"][:19].replace("T", " "), h["accion"], h["detalle"]))
-                          for h in self.servicio.repositorio.historial()])
+                          for h in self.app.bitacora.historial()])
+
+    def filtrar(self):
+        prefijo = {"area": "Área · ", "legado": "Histórico · "}
+        texto = self.consulta.get().strip().casefold()
+        self.planillas.cargar([(str(p["id"]), (p["id"], p["periodo"], prefijo.get(p["clase"], "") + p["alcance"], p["trabajadores"],
+                                              Componentes.dinero(p["total"]), p["fecha"][:19].replace("T", " ")))
+                               for p in self.cortes if texto in (p["periodo"] + " " + p["alcance"]).casefold()])
 
     def abrir(self) -> None:
-        planilla = self.servicio.repositorio.obtener_planilla(int(self.planillas.seleccion()))
+        planilla = self.app.archivo.obtener_planilla(int(self.planillas.seleccion()))
         DialogoPlanilla(self.app, planilla)
 
 
@@ -292,10 +317,10 @@ class VistaConfiguracion(Vista):
         ttk.Entry(panel, textvariable=self.nombre, width=65).pack(fill="x", padx=24, pady=(8, 12))
         Componentes.boton(panel, "Guardar información", lambda: self.ejecutar(lambda: self.servicio.configurar(self.nombre.get())), True).pack(anchor="w", padx=24, pady=(0, 24))
         panel2 = tk.Frame(self, bg=Tema.PAPEL, highlightbackground=Tema.BORDE, highlightthickness=1)
-        panel2.pack(fill="x", pady=20)
+        panel2.pack(fill="x", pady=14)
         Componentes.texto(panel2, "Respaldo y almacenamiento", 15, negrita=True).pack(anchor="w", padx=24, pady=(22, 10))
-        Componentes.texto(panel2, "Cada cambio se guarda automáticamente en una base de datos local.", 10, Tema.TENUE).pack(anchor="w", padx=24)
-        ruta = str(app.ruta_datos)
+        Componentes.texto(panel2, "Régimen local · SQLite v2   |   Copia la base antes de trasladarla a otro equipo.", 10, Tema.TENUE).pack(anchor="w", padx=24)
+        ruta = f"Revisión {self.servicio.empresa.revision}    ·    {app.ruta_datos}"
         Componentes.texto(panel2, ruta, 9, Tema.TENUE, wraplength=740, justify="left").pack(anchor="w", padx=24, pady=8)
         Componentes.boton(panel2, "Crear copia de seguridad", lambda: self.ejecutar(self.respaldo, "")).pack(anchor="w", padx=24, pady=(4, 24))
         Componentes.texto(self, "SOBRE EL PROYECTO", 10, Tema.TENUE, negrita=True).pack(anchor="w", pady=(4, 10))
@@ -308,7 +333,7 @@ class VistaConfiguracion(Vista):
         ruta = filedialog.asksaveasfilename(parent=self, title="Guardar copia de seguridad", defaultextension=".sqlite3",
                                            initialfile=f"respaldo_huamanga_{Reloj.periodo()}.sqlite3", filetypes=[("Base de datos SQLite", "*.sqlite3")])
         if ruta:
-            self.servicio.repositorio.respaldo(Path(ruta))
+            self.app.bitacora.respaldo(Path(ruta))
             self.app.notificar(f"Copia de seguridad creada: {ruta}")
 
 
@@ -320,11 +345,12 @@ class AplicacionEscritorio(tk.Tk):
         "planillas": VistaPlanillas, "historial": VistaHistorial, "configuracion": VistaConfiguracion,
     }
 
-    def __init__(self, servicio: ServicioEmpleados, ruta_datos: Path, demostracion: bool = False) -> None:
+    def __init__(self, servicio: ServicioEmpleados, ruta_datos: Path, demostracion: bool = False, archivo=None, bitacora=None) -> None:
         super().__init__()
         self.servicio = servicio
         self.ruta_datos = ruta_datos
         self.demostracion = demostracion
+        self._archivo, self._bitacora = archivo, bitacora
         self.title("Huamanga · Gestión de empleados" + (" · Demostración" if demostracion else ""))
         ancho = min(1360, self.winfo_screenwidth() - 60)
         alto = min(860, self.winfo_screenheight() - 90)
@@ -333,19 +359,19 @@ class AplicacionEscritorio(tk.Tk):
         Tema.aplicar(self)
         self.seccion = "resumen"
         self.botones: dict[str, tk.Button] = {}
-        lateral = tk.Frame(self, bg=Tema.LATERAL, width=224)
+        lateral = tk.Frame(self, bg=Tema.LATERAL, width=209)
         lateral.pack(side="left", fill="y")
         lateral.pack_propagate(False)
         Componentes.texto(lateral, "CH.", 34, "#79deda", negrita=True).pack(anchor="w", padx=26, pady=(22, 2))
         Componentes.texto(lateral, "HUAMANGA", 17, "white", negrita=True).pack(anchor="w", padx=26)
-        Componentes.texto(lateral, "Recursos humanos", 10, "#93afbb").pack(anchor="w", padx=26, pady=(3, 28))
-        tk.Frame(lateral, bg="#274653", height=1).pack(fill="x", padx=24, pady=(0, 25))
-        nombres = (("resumen", "▦    Resumen"), ("empleados", "♙    Empleados"), ("departamentos", "▤    Departamentos"),
-                   ("planillas", "▥    Planillas"), ("historial", "◷    Historial"), ("configuracion", "⚙    Configuración"))
+        Componentes.texto(lateral, "Recursos humanos", 10, "#93afbb").pack(anchor="w", padx=26, pady=(3, 16))
+        tk.Frame(lateral, bg="#274653", height=1).pack(fill="x", padx=24, pady=(0, 15))
+        nombres = (("resumen", "Resumen"), ("empleados", "Empleados"), ("departamentos", "Departamentos"),
+                   ("planillas", "Planillas"), ("historial", "Historial"), ("configuracion", "Configuración"))
         for clave, etiqueta in nombres:
             boton = tk.Button(lateral, text=etiqueta, command=lambda c=clave: self.navegar(c),
                               anchor="w", bg=Tema.LATERAL, fg="#cfdbef", activebackground="#233c6e",
-                              activeforeground="white", relief="flat", bd=0, padx=17, pady=14,
+                              activeforeground="white", relief="flat", bd=0, padx=17, pady=11,
                               cursor="hand2", font=("Times New Roman", 11))
             boton.pack(fill="x", padx=12, pady=3)
             self.botones[clave] = boton
@@ -371,9 +397,18 @@ class AplicacionEscritorio(tk.Tk):
         self.subtitulo.pack(fill="x", pady=(6, 0))
         self.contenido = tk.Frame(principal, bg=Tema.FONDO)
         self.contenido.pack(fill="both", expand=True, padx=28, pady=(0, 20))
+        self.bind("<Control-f>", lambda _: self.vista.buscador.focus_set() if self.seccion == "empleados" else None)
         self.bind("<Control-n>", lambda e: DialogoEmpleado(self) if not self.grab_current() else None)
         self.bind("<F5>", lambda e: self.navegar(self.seccion) if not self.grab_current() else None)
         self.mostrar("resumen")
+
+    @property
+    def archivo(self) -> RepositorioPlanillas:
+        return self._archivo or self.servicio.repositorio
+
+    @property
+    def bitacora(self) -> RepositorioAuditoria:
+        return self._bitacora or self.servicio.repositorio
 
     def mostrar(self, seccion: str) -> None:
         self.seccion = seccion

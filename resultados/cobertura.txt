@@ -1,0 +1,13 @@
+Name                 Stmts   Miss  Cover   Missing
+--------------------------------------------------
+main.py                 38      1    97%   48
+src\__init__.py          0      0   100%
+src\aplicacion.py      101      1    99%   75
+src\componentes.py     108      2    98%   102, 137
+src\dialogos.py        165      0   100%
+src\interfaz.py        374      8    98%   37, 154, 255, 442-443, 451, 459-460
+src\modelos.py         218     10    95%   101, 107, 207, 216-217, 280-281, 309, 311, 319
+src\planillas.py        70      0   100%
+src\repositorio.py     106      1    99%   65
+--------------------------------------------------
+TOTAL                 1180     23    98%

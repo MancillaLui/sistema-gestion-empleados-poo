@@ -1,13 +1,49 @@
 # Sistema de gestión de empleados - versión CON POO
 from abc import ABC, abstractmethod
 
-TASA_DESCUENTO = 0.13  # valor ilustrativo de descuento previsional
+from decimal import Decimal, ROUND_HALF_EVEN, InvalidOperation
+
+TASA_DESCUENTO = Decimal("0.13")  # valor ilustrativo de descuento previsional
+
+
+def importe(valor):
+    try:
+        x = Decimal(str(valor).strip().replace(",", "."))
+    except InvalidOperation:
+        raise ValueError("Número inválido") from None
+    if not x.is_finite() or not 0 <= x <= 1_000_000_000:
+        raise ValueError("Fuera de intervalo")
+    return x
+
+
+def centimos(x):
+    return x.quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+
+
+def incrementar(base, porcentaje):
+    tasa = importe(porcentaje)
+    if not 0 < tasa <= 100:
+        raise ValueError("Porcentaje inválido")
+    return importe(centimos(base * (1 + tasa / 100)))
+
+
+def identidad(dni, nombre):
+    if len(dni) != 8 or not dni.isascii() or not dni.isdigit() or not nombre.strip():
+        raise ValueError("Identidad inválida")
+
+
+def jornada(horas):
+    valor = importe(horas)
+    if valor != int(valor):
+        raise ValueError("Horas inválidas")
+    return int(valor)
 
 
 class Empleado(ABC):
     """Clase abstracta: define lo común a todo empleado."""
 
     def __init__(self, dni: str, nombre: str):
+        identidad(dni, nombre)
         self._dni = dni
         self._nombre = nombre
 
@@ -20,55 +56,55 @@ class Empleado(ABC):
         return self._nombre
 
     @abstractmethod
-    def calcular_bruto(self) -> float:
+    def calcular_bruto(self) -> Decimal:
         ...
 
     @abstractmethod
-    def aumentar(self, porcentaje: float) -> None:
+    def aumentar(self, porcentaje: Decimal) -> None:
         ...
 
-    def calcular_salario(self) -> float:
-        return round(self.calcular_bruto() * (1 - TASA_DESCUENTO), 2)
+    def calcular_salario(self) -> Decimal:
+        return centimos(self.calcular_bruto() * (1 - TASA_DESCUENTO))
 
     def tipo(self) -> str:
         return self.__class__.__name__
 
 
 class EmpleadoPlanilla(Empleado):
-    def __init__(self, dni, nombre, sueldo_base: float):
+    def __init__(self, dni, nombre, sueldo_base: Decimal):
         super().__init__(dni, nombre)
-        self._sueldo_base = sueldo_base
+        self._sueldo_base = importe(sueldo_base)
 
-    def calcular_bruto(self) -> float:
+    def calcular_bruto(self) -> Decimal:
         return self._sueldo_base
 
-    def aumentar(self, porcentaje: float) -> None:
-        self._sueldo_base *= (1 + porcentaje / 100)
+    def aumentar(self, porcentaje: Decimal) -> None:
+        self._sueldo_base = incrementar(self._sueldo_base, porcentaje)
 
 
 class EmpleadoPorHoras(Empleado):
     JORNADA = 160
 
-    def __init__(self, dni, nombre, horas: int, tarifa_hora: float):
+    def __init__(self, dni, nombre, horas: int, tarifa_hora: Decimal):
         super().__init__(dni, nombre)
-        self._horas = horas
-        self._tarifa_hora = tarifa_hora
+        self._horas = jornada(horas)
+        self._tarifa_hora = importe(tarifa_hora)
 
-    def calcular_bruto(self) -> float:
+    def calcular_bruto(self) -> Decimal:
         normales = min(self._horas, self.JORNADA)
         extras = max(self._horas - self.JORNADA, 0)
-        return (normales + extras * 1.25) * self._tarifa_hora
+        return (normales + extras * Decimal("1.25")) * self._tarifa_hora
 
-    def aumentar(self, porcentaje: float) -> None:
-        self._tarifa_hora *= (1 + porcentaje / 100)
+    def aumentar(self, porcentaje: Decimal) -> None:
+        self._tarifa_hora = incrementar(self._tarifa_hora, porcentaje)
 
 
 class Gerente(EmpleadoPlanilla):
-    def __init__(self, dni, nombre, sueldo_base: float, bono: float):
+    def __init__(self, dni, nombre, sueldo_base: Decimal, bono: Decimal):
         super().__init__(dni, nombre, sueldo_base)
-        self._bono = bono
+        self._bono = importe(bono)
 
-    def calcular_bruto(self) -> float:
+    def calcular_bruto(self) -> Decimal:
         return super().calcular_bruto() + self._bono
 
 
@@ -94,7 +130,13 @@ class Empresa:
         self._departamentos: dict[str, Departamento] = {}
 
     def crear_departamento(self, nombre: str) -> Departamento:
-        return self._departamentos.setdefault(nombre, Departamento(nombre))
+        if not nombre.strip():
+            raise ValueError("Área vacía")
+        return self._departamentos.setdefault(nombre.strip().casefold(), Departamento(nombre))
+
+    def listar_por_area(self, area: str) -> list[Empleado]:
+        departamento = self._departamentos.get(area.strip().casefold())
+        return departamento.empleados() if departamento else []
 
     def registrar(self, area: str, empleado: Empleado) -> bool:
         if self.buscar(empleado.dni):
@@ -112,8 +154,8 @@ class Empresa:
 class GestorPlanilla:
     """Usa empleados de forma temporal (dependencia)."""
 
-    def generar(self, empleados: list[Empleado]) -> float:
-        total = 0.0
+    def generar(self, empleados: list[Empleado]) -> Decimal:
+        total = Decimal("0.00")
         for e in empleados:
             neto = e.calcular_salario()  # polimorfismo
             print(f"{e.dni} | {e.nombre:<16} | {e.tipo():<16} | S/ {neto:>9.2f}")

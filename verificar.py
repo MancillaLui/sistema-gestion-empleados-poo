@@ -1,64 +1,116 @@
-from pathlib import Path
-import ast, tempfile, runpy, io, re
+"""Métricas de mantenimiento y rendimiento del caso IS-282."""
+import ast
 from contextlib import redirect_stdout
-from radon.raw import analyze
-from radon.metrics import h_visit
-from radon.visitors import ComplexityVisitor
+from decimal import Decimal
+from difflib import SequenceMatcher
+from io import StringIO
+import json
+from pathlib import Path
+import platform
+import re
+import runpy
+from statistics import mean, median
+from time import perf_counter_ns
+import sqlite3
+import tkinter
+import radon
 from radon.metrics import mi_visit
-from main import CatalogoModalidades, ServicioEmpleados, RepositorioSQLite
-root=Path(__file__).resolve().parent
-for f in [root/'main.py',*sorted((root/'src').glob('*.py')),*sorted((root/'comparativa').glob('*.py'))]:
-    code=f.read_text(encoding='utf-8-sig')
-    v=ComplexityVisitor.from_code(code)
-    blocks=v.functions+[m for c in v.classes for m in c.methods]
-    if blocks:
-        print(f.name,len(blocks),round(sum(m.complexity for m in blocks)/len(blocks),2),max(m.complexity for m in blocks),round(mi_visit(code,True),2),analyze(code).sloc,round(h_visit(code).total.effort,2))
-def comparar_filas(texto, ampliada=False):
-    esperados = {"70123456":2392.50, "71234567":2251.12, "72345678":6525.0}
-    if ampliada:
-        esperados["73456789"] = 1025.0
-    pagos = re.findall(r"(?m)^(\d{8}) .*?S/ +([0-9.]+)", texto)
-    assert len(pagos) == len(esperados)
-    assert {dni:float(neto) for dni, neto in pagos} == esperados
+from radon.raw import analyze
+from radon.visitors import ComplexityVisitor
+from src.aplicacion import ServicioEmpleados
+from src.modelos import CatalogoModalidades, Empresa
+from src.planillas import GestorPlanilla
+
+RAIZ = Path(__file__).resolve().parent
 
 
-for name in ('sin_poo' ,'con_poo'):
-    base=root/'comparativa'/name
-    def components(suffix):
-        return {n.name:ast.dump(n) for n in ast.parse(Path(str(base)+suffix+'.py').read_text(encoding='utf8')).body if isinstance(n,(ast.ClassDef,ast.FunctionDef)) and n.name!='main'}
-    old,new=components(''),components('_ext')
-    print(name,len(old),[n for n in old if new.get(n)!=old[n]])
-    stream=io.StringIO()
-    with redirect_stdout(stream):
-        runpy.run_path(str(base)+'.py',run_name='__main__')
-    print(stream.getvalue(),end='')
-    comparar_filas(stream.getvalue())
-    assert re.findall(r"Total planilla: S/ +([0-9.]+)",stream.getvalue())==['11168.62']
-    assert sum(new.get(n)!=old[n] for n in old)==(4 if name=='sin_poo' else 0)
-    env=runpy.run_path(str(base)+'_ext.py')
-    if name=='sin_poo':
-        for area,data in ServicioEmpleados.datos_demostracion(None):
-            env['registrar_empleado'](data['dni'],data['nombre'],data['tipo'],area,**data['parametros'])
-        stream=io.StringIO()
-        with redirect_stdout(stream):
-            total=env['generar_planilla']()
-    else:
-        e=env['Empresa']('Comercial Huamanga S.A.C.')
-        for area,kind,dni,n,*args in [('Ventas','EmpleadoPlanilla','70123456','Ana Quispe',2750),('Soporte','EmpleadoPorHoras','71234567','Luis Huamán',170,15),('Ventas','Gerente','72345678','Rosa Cárdenas',6000,1500),('Soporte','Practicante','73456789','José Rojas',1025)]:
-            e.registrar(area,env[kind](dni,n,*args))
-        stream=io.StringIO()
-        with redirect_stdout(stream):
-            total=env['GestorPlanilla']().generar(e.todos())
-    print(stream.getvalue(),end="")
-    comparar_filas(stream.getvalue(),True)
-    assert round(total,2)==12193.62
-with tempfile.TemporaryDirectory() as folder:
-    c=CatalogoModalidades()
-    s=ServicioEmpleados(RepositorioSQLite(Path(folder)/'prueba.db',c),c)
-    s.cargar_demostracion()
-    plan=s.planilla('2026-12')
-    print(plan.filas,plan.bruto,plan.descuentos,plan.total)
-    assert plan.total==12193.62
-    assert {f.dni:f.neto for f in plan.filas}=={'70123456':2392.50,'71234567':2251.12,'72345678':6525,'73456789':1025}
-    assert (plan.bruto,plan.descuentos)==(13862.50,1668.88)
-print("Comprobaciones de planilla y extensión superadas.")
+def metricas(texto):
+    visita = ComplexityVisitor.from_code(texto)
+    bloques = visita.functions + [m for c in visita.classes for m in c.methods]
+    cc = [b.complexity for b in bloques]
+    return dict(bloques=len(cc), media=round(mean(cc), 3), maxima=max(cc),
+                mi=round(mi_visit(texto, True), 2), sloc=analyze(texto).sloc)
+
+
+def elementos(texto):
+    componentes, constantes = {}, {}
+    for n in ast.parse(texto).body:
+        if isinstance(n, (ast.ClassDef, ast.FunctionDef)):
+            componentes[n.name] = ast.dump(n)
+        elif isinstance(n, ast.Assign):
+            constantes[ast.unparse(n.targets[0])] = ast.dump(n.value)
+    return componentes, constantes
+
+
+def cambios(base, variante):
+    a, ka = elementos(base)
+    b, kb = elementos(variante)
+    altas = reemplazos = bajas = 0
+    for op, i, j, k, l in SequenceMatcher(None, base.splitlines(), variante.splitlines(), autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        comunes = min(j - i, l - k)
+        reemplazos += comunes
+        altas += l - k - comunes
+        bajas += j - i - comunes
+    return dict(originales=len(a), modificados=[n for n in a if a[n] != b.get(n)],
+                nuevos=sorted(b.keys() - a.keys()), constantes=[n for n in ka if ka[n] != kb.get(n)],
+                altas=altas, reemplazos=reemplazos, bajas=bajas)
+
+
+def ensayos():
+    resultados = {}
+    for nombre in ("sin_poo", "con_poo"):
+        base = (RAIZ / "comparativa" / (nombre + ".py")).read_text(encoding="utf8")
+        for exp, suf in (("Base", ""), ("E1", "_ext"), ("E2", "_tasa"), ("E3", "_bono")):
+            ruta = RAIZ / "comparativa" / (nombre + suf + ".py")
+            codigo = ruta.read_text(encoding="utf8")
+            salida = StringIO()
+            with redirect_stdout(salida):
+                runpy.run_path(str(ruta), run_name="__main__")
+            pagos = re.findall(r"(?m)^(\d{8}) .*?S/ +([0-9.]+)", salida.getvalue())
+            filas = {dni: Decimal(n) for dni, n in pagos}
+            tasa = Decimal("0.85" if exp == "E2" else "0.87")
+            bono = 200 if exp == "E3" else 0
+            referencia = {"70123456": 2750 + bono, "71234567": Decimal("2587.50"), "72345678": 7500 + bono}
+            referencia = {dni: (monto*tasa).quantize(Decimal("0.01")) for dni, monto in referencia.items()}
+            if exp == "E1":
+                referencia["73456789"] = Decimal("1025.00")
+            total = Decimal(re.search(r"Total planilla: S/ +([0-9.]+)", salida.getvalue())[1])
+            assert filas == referencia and len(pagos) == len(referencia) and sum(filas.values()) == total
+            resultados[nombre + "_" + exp] = dict(**metricas(codigo), **cambios(base, codigo),
+                                                  pagos=filas, neto=total)
+    return resultados
+
+
+def rendimiento(n):
+    empresa = Empresa()
+    catalogo = CatalogoModalidades()
+    datos = ServicioEmpleados.datos_demostracion(None)
+    for i in range(n):
+        _, registro = datos[i % 4]
+        empleado = catalogo.crear(dict(registro, dni=f"{i:08d}"))
+        empresa.registrar(f"Área {i%5}", empleado)
+    gestor = GestorPlanilla()
+    patron = gestor.generar(empresa, "2026-12")
+    assert len(patron.filas) == n and patron.total == Decimal("12193.62") * (n // 4)
+    tiempos = []
+    for _ in range(10):
+        inicio = perf_counter_ns()
+        resultado = gestor.generar(empresa, "2026-12")
+        tiempos.append((perf_counter_ns() - inicio) / 1_000_000)
+        assert resultado.filas == patron.filas
+    return dict(n=n, min=min(tiempos), mediana=median(tiempos), max=max(tiempos), ms=tiempos, neto=patron.total)
+
+
+def ejecutar():
+    entorno = dict(sistema=platform.platform(), procesador=platform.processor(), python=platform.python_version(),
+                   tk=tkinter.TkVersion, sqlite=sqlite3.sqlite_version, radon=radon.__version__)
+    rutas = [RAIZ / "main.py", *sorted((RAIZ / "src").glob("[!_]*.py"))]
+    modulos = {p.name: metricas(p.read_text(encoding="utf8")) for p in rutas}
+    return dict(entorno=entorno, modulos=modulos, experimentos=ensayos(),
+                rendimiento=[rendimiento(n) for n in (100, 500, 1000)])
+
+
+if __name__ == "__main__":
+    print(json.dumps(ejecutar(), ensure_ascii=False, default=str, indent=2))

@@ -11,4 +11,7 @@ CREATE TABLE actividad (
 CREATE TABLE planillas (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, periodo TEXT NOT NULL,
                     alcance TEXT NOT NULL, fecha TEXT NOT NULL, trabajadores INTEGER NOT NULL,
-                    total REAL NOT NULL, datos TEXT NOT NULL);
+                    total TEXT NOT NULL, datos TEXT NOT NULL,
+                    clase TEXT NOT NULL CHECK(clase IN ('global','area','legado')));
+INSERT INTO configuracion VALUES(1, 'Comercial Huamanga S.A.C.', 0);
+PRAGMA user_version=2;

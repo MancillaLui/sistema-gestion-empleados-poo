@@ -1,6 +1,8 @@
 """Repositorio abstracto y persistencia SQLite transaccional."""
 
-from abc import ABC, abstractmethod
+from typing import Protocol
+from decimal import Decimal
+from uuid import uuid4
 from contextlib import closing
 import json
 from pathlib import Path
@@ -15,37 +17,34 @@ class ConflictoEdicion(ValueError):
     """Otra ventana guardó cambios posteriores a la carga del agregado."""
 
 
-class RepositorioEmpresa(ABC):
-    @abstractmethod
+class RepositorioPersonal(Protocol):
     def cargar(self) -> Empresa:
         ...
 
-    @abstractmethod
     def guardar(self, empresa: Empresa, accion: str, detalle: str) -> None:
         ...
 
-    @abstractmethod
+
+class RepositorioPlanillas(Protocol):
     def guardar_planilla(self, planilla: Planilla) -> int:
         ...
 
-    @abstractmethod
     def planillas(self) -> list[dict[str, Any]]:
         ...
 
-    @abstractmethod
     def obtener_planilla(self, identificador: int) -> Planilla:
         ...
 
-    @abstractmethod
+
+class RepositorioAuditoria(Protocol):
     def historial(self) -> list[dict[str, Any]]:
         ...
 
-    @abstractmethod
     def respaldo(self, destino: Path) -> None:
         ...
 
 
-class RepositorioSQLite(RepositorioEmpresa):
+class RepositorioSQLite(RepositorioPersonal, RepositorioPlanillas, RepositorioAuditoria):
     """Una transacción por operación y control optimista de revisiones."""
 
     def __init__(self, ruta: Path, catalogo: CatalogoModalidades) -> None:
@@ -53,7 +52,21 @@ class RepositorioSQLite(RepositorioEmpresa):
         self.catalogo = catalogo
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._conectar()) as conexion, conexion:
-            conexion.executescript("""
+            version = conexion.execute("PRAGMA user_version").fetchone()[0]
+            if version == 2:
+                return
+            if version not in (0, 1):
+                raise ValueError("Versión de datos no compatible. Actualiza la aplicación.")
+            if version == 1:
+                copia = self.ruta.with_suffix(f".v1-{uuid4().hex}.bak")
+                self.respaldo(copia)
+                conexion.execute("BEGIN IMMEDIATE")
+                if conexion.execute("PRAGMA user_version").fetchone()[0] != 1:
+                    return
+                conexion.execute("ALTER TABLE planillas RENAME TO cortes_v1")
+            else:
+                conexion.execute("BEGIN IMMEDIATE")
+            esquema = """
                 CREATE TABLE IF NOT EXISTS configuracion (
                     id INTEGER PRIMARY KEY CHECK(id=1), razon_social TEXT NOT NULL,
                     revision INTEGER NOT NULL DEFAULT 0);
@@ -68,9 +81,20 @@ class RepositorioSQLite(RepositorioEmpresa):
                 CREATE TABLE IF NOT EXISTS planillas (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, periodo TEXT NOT NULL,
                     alcance TEXT NOT NULL, fecha TEXT NOT NULL, trabajadores INTEGER NOT NULL,
-                    total REAL NOT NULL, datos TEXT NOT NULL);
-                PRAGMA user_version=1;
-            """)
+                    total TEXT NOT NULL, datos TEXT NOT NULL,
+                    clase TEXT NOT NULL CHECK(clase IN ('global','area','legado')));
+            """
+            for sentencia in esquema.split(";"):
+                if sentencia.strip():
+                    conexion.execute(sentencia)
+            if version == 1:
+                # Se mantiene el JSON original. No se infiere un alcance histórico ambiguo.
+                conexion.execute("""
+                    INSERT INTO planillas
+                    SELECT id,periodo,alcance,fecha,trabajadores,CAST(total AS TEXT),datos,'legado'
+                    FROM cortes_v1""")
+                conexion.execute("DROP TABLE cortes_v1")
+            conexion.execute("PRAGMA user_version=2")
 
     def _conectar(self) -> sqlite3.Connection:
         conexion = sqlite3.connect(self.ruta, timeout=10)
@@ -87,7 +111,7 @@ class RepositorioSQLite(RepositorioEmpresa):
                 empresa.crear_departamento(fila["nombre"])
             for fila in conexion.execute("SELECT * FROM empleados ORDER BY rowid"):
                 datos = dict(fila)
-                datos["parametros"] = json.loads(datos["parametros"])
+                datos["parametros"] = json.loads(datos["parametros"], parse_float=Decimal)
                 empresa.registrar(datos["area"], self.catalogo.crear(datos))
             return empresa
 
@@ -107,7 +131,7 @@ class RepositorioSQLite(RepositorioEmpresa):
                 for empleado in departamento.empleados():
                     conexion.execute("INSERT INTO empleados VALUES(?,?,?,?,?)", (
                         empleado.dni, empleado.nombre, empleado.codigo, departamento.nombre,
-                        json.dumps(empleado.parametros(), ensure_ascii=False),
+                        json.dumps(empleado.parametros(), ensure_ascii=False, default=str),
                     ))
             conexion.execute("UPDATE configuracion SET razon_social=?,revision=revision+1 WHERE id=1", (empresa.razon_social,))
             conexion.execute("INSERT INTO actividad(fecha,accion,detalle) VALUES(?,?,?)", (Reloj.ahora(), accion, detalle))
@@ -119,31 +143,32 @@ class RepositorioSQLite(RepositorioEmpresa):
         with closing(self._conectar()) as conexion, conexion:
             conexion.execute("BEGIN IMMEDIATE")
             self._revision(conexion, planilla.revision)
-            anterior = conexion.execute("SELECT datos FROM planillas WHERE periodo=? AND alcance=? ORDER BY id DESC LIMIT 1",
-                                        (planilla.periodo, planilla.alcance)).fetchone()
+            anterior = conexion.execute("SELECT datos FROM planillas WHERE periodo=? AND alcance=? AND clase=? ORDER BY id DESC LIMIT 1",
+                                        (planilla.periodo, planilla.alcance, planilla.clase)).fetchone()
             if anterior:
-                previo = Planilla.desde_datos(json.loads(anterior["datos"]))
+                previo = Planilla.desde_datos(json.loads(anterior["datos"], parse_float=Decimal))
                 if previo.filas == planilla.filas and previo.empresa == planilla.empresa:
                     raise ValueError("Ya existe una planilla idéntica para ese período y alcance.")
-            cursor = conexion.execute("INSERT INTO planillas(periodo,alcance,fecha,trabajadores,total,datos) VALUES(?,?,?,?,?,?)", (
-                planilla.periodo, planilla.alcance, planilla.fecha, len(planilla.filas), planilla.total,
-                json.dumps(planilla.exportar(), ensure_ascii=False),
+            cursor = conexion.execute("INSERT INTO planillas(periodo,alcance,fecha,trabajadores,total,datos,clase) VALUES(?,?,?,?,?,?,?)", (
+                planilla.periodo, planilla.alcance, planilla.fecha, len(planilla.filas), str(planilla.total),
+                json.dumps(planilla.exportar(), ensure_ascii=False, default=str), planilla.clase,
             ))
             conexion.execute("INSERT INTO actividad(fecha,accion,detalle) VALUES(?,?,?)", (
-                Reloj.ahora(), "Planilla archivada", f"{planilla.periodo} · {planilla.alcance} · S/ {planilla.total:.2f}",
+                Reloj.ahora(), "Planilla archivada", f"{planilla.periodo} · {planilla.etiqueta} · S/ {planilla.total:.2f}",
             ))
             return int(cursor.lastrowid)
 
     def planillas(self) -> list[dict[str, Any]]:
         with closing(self._conectar()) as conexion:
-            return [dict(f) for f in conexion.execute("SELECT id,periodo,alcance,fecha,trabajadores,total FROM planillas ORDER BY id DESC")]
+            return [dict(f, total=Decimal(f["total"])) for f in conexion.execute(
+                "SELECT id,periodo,alcance,clase,fecha,trabajadores,total FROM planillas ORDER BY id DESC")]
 
     def obtener_planilla(self, identificador: int) -> Planilla:
         with closing(self._conectar()) as conexion:
             fila = conexion.execute("SELECT datos FROM planillas WHERE id=?", (identificador,)).fetchone()
             if fila is None:
                 raise ValueError("La planilla seleccionada no existe.")
-            return Planilla.desde_datos(json.loads(fila["datos"]))
+            return Planilla.desde_datos(json.loads(fila["datos"], parse_float=Decimal))
 
     def historial(self) -> list[dict[str, Any]]:
         with closing(self._conectar()) as conexion:

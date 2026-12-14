@@ -1,8 +1,306 @@
 {
-  "python": "3.14.0",
-  "pruebas_aprobadas": 93,
-  "total_demo": 12193.62,
-  "pruebas_gui": "Seis vistas, cuatro formularios de modalidad, registro, edición y controles visibles a 1100x760.",
-  "revision_manual": "Resumen, empleados, edición de gerente, planillas, archivo e historial revisados en pantalla.",
-  "arquitectura": "Sin funciones de dominio a nivel de módulo; entidades, servicios, repositorio e interfaz en clases."
+  "entorno": {
+    "sistema": "Windows-11-10.0.26300-SP0",
+    "procesador": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "python": "3.14.0",
+    "tk": 8.6,
+    "sqlite": "3.50.4",
+    "radon": "6.0.1"
+  },
+  "modulos": {
+    "main.py": {
+      "bloques": 1,
+      "media": 9,
+      "maxima": 9,
+      "mi": 49.21,
+      "sloc": 39
+    },
+    "aplicacion.py": {
+      "bloques": 18,
+      "media": 2.167,
+      "maxima": 9,
+      "mi": 35.75,
+      "sloc": 122
+    },
+    "componentes.py": {
+      "bloques": 11,
+      "media": 3.182,
+      "maxima": 8,
+      "mi": 33.93,
+      "sloc": 116
+    },
+    "dialogos.py": {
+      "bloques": 14,
+      "media": 3.214,
+      "maxima": 9,
+      "mi": 28.4,
+      "sloc": 176
+    },
+    "interfaz.py": {
+      "bloques": 34,
+      "media": 2.529,
+      "maxima": 12,
+      "mi": 11.5,
+      "sloc": 404
+    },
+    "modelos.py": {
+      "bloques": 54,
+      "media": 1.741,
+      "maxima": 7,
+      "mi": 13.93,
+      "sloc": 231
+    },
+    "planillas.py": {
+      "bloques": 12,
+      "media": 2.083,
+      "maxima": 7,
+      "mi": 37.81,
+      "sloc": 112
+    },
+    "repositorio.py": {
+      "bloques": 17,
+      "media": 2.176,
+      "maxima": 8,
+      "mi": 38.36,
+      "sloc": 151
+    }
+  },
+  "experimentos": {
+    "sin_poo_Base": {
+      "bloques": 11,
+      "media": 3.545,
+      "maxima": 5,
+      "mi": 40.65,
+      "sloc": 99,
+      "originales": 11,
+      "modificados": [],
+      "nuevos": [],
+      "constantes": [],
+      "altas": 0,
+      "reemplazos": 0,
+      "bajas": 0,
+      "pagos": {
+        "70123456": "2392.50",
+        "71234567": "2251.12",
+        "72345678": "6525.00"
+      },
+      "neto": "11168.62"
+    },
+    "sin_poo_E1": {
+      "bloques": 11,
+      "media": 3.818,
+      "maxima": 6,
+      "mi": 39.06,
+      "sloc": 106,
+      "originales": 11,
+      "modificados": [
+        "registrar_empleado",
+        "calcular_salario",
+        "aumentar_sueldo",
+        "generar_planilla"
+      ],
+      "nuevos": [],
+      "constantes": [],
+      "altas": 7,
+      "reemplazos": 3,
+      "bajas": 0,
+      "pagos": {
+        "70123456": "2392.50",
+        "71234567": "2251.12",
+        "72345678": "6525.00",
+        "73456789": "1025.00"
+      },
+      "neto": "12193.62"
+    },
+    "sin_poo_E2": {
+      "bloques": 11,
+      "media": 3.545,
+      "maxima": 5,
+      "mi": 40.65,
+      "sloc": 99,
+      "originales": 11,
+      "modificados": [],
+      "nuevos": [],
+      "constantes": [
+        "TASA_DESCUENTO"
+      ],
+      "altas": 0,
+      "reemplazos": 1,
+      "bajas": 0,
+      "pagos": {
+        "70123456": "2337.50",
+        "71234567": "2199.38",
+        "72345678": "6375.00"
+      },
+      "neto": "10911.88"
+    },
+    "sin_poo_E3": {
+      "bloques": 11,
+      "media": 3.545,
+      "maxima": 5,
+      "mi": 40.47,
+      "sloc": 99,
+      "originales": 11,
+      "modificados": [
+        "calcular_salario"
+      ],
+      "nuevos": [],
+      "constantes": [],
+      "altas": 0,
+      "reemplazos": 2,
+      "bajas": 0,
+      "pagos": {
+        "70123456": "2566.50",
+        "71234567": "2251.12",
+        "72345678": "6699.00"
+      },
+      "neto": "11516.62"
+    },
+    "con_poo_Base": {
+      "bloques": 30,
+      "media": 1.567,
+      "maxima": 5,
+      "mi": 39.31,
+      "sloc": 117,
+      "originales": 12,
+      "modificados": [],
+      "nuevos": [],
+      "constantes": [],
+      "altas": 0,
+      "reemplazos": 0,
+      "bajas": 0,
+      "pagos": {
+        "70123456": "2392.50",
+        "72345678": "6525.00",
+        "71234567": "2251.12"
+      },
+      "neto": "11168.62"
+    },
+    "con_poo_E1": {
+      "bloques": 34,
+      "media": 1.5,
+      "maxima": 5,
+      "mi": 37.56,
+      "sloc": 128,
+      "originales": 12,
+      "modificados": [],
+      "nuevos": [
+        "Practicante"
+      ],
+      "constantes": [],
+      "altas": 16,
+      "reemplazos": 0,
+      "bajas": 0,
+      "pagos": {
+        "70123456": "2392.50",
+        "72345678": "6525.00",
+        "71234567": "2251.12",
+        "73456789": "1025.00"
+      },
+      "neto": "12193.62"
+    },
+    "con_poo_E2": {
+      "bloques": 30,
+      "media": 1.567,
+      "maxima": 5,
+      "mi": 39.31,
+      "sloc": 117,
+      "originales": 12,
+      "modificados": [],
+      "nuevos": [],
+      "constantes": [
+        "TASA_DESCUENTO"
+      ],
+      "altas": 0,
+      "reemplazos": 1,
+      "bajas": 0,
+      "pagos": {
+        "70123456": "2337.50",
+        "72345678": "6375.00",
+        "71234567": "2199.38"
+      },
+      "neto": "10911.88"
+    },
+    "con_poo_E3": {
+      "bloques": 30,
+      "media": 1.567,
+      "maxima": 5,
+      "mi": 39.16,
+      "sloc": 117,
+      "originales": 12,
+      "modificados": [
+        "EmpleadoPlanilla"
+      ],
+      "nuevos": [],
+      "constantes": [],
+      "altas": 0,
+      "reemplazos": 1,
+      "bajas": 0,
+      "pagos": {
+        "70123456": "2566.50",
+        "72345678": "6699.00",
+        "71234567": "2251.12"
+      },
+      "neto": "11516.62"
+    }
+  },
+  "rendimiento": [
+    {
+      "n": 100,
+      "min": 1.3169,
+      "mediana": 1.45975,
+      "max": 1.6183,
+      "ms": [
+        1.479,
+        1.5023,
+        1.4653,
+        1.4517,
+        1.4672,
+        1.4542,
+        1.4225,
+        1.3169,
+        1.6183,
+        1.3346
+      ],
+      "neto": "304840.50"
+    },
+    {
+      "n": 500,
+      "min": 3.9071,
+      "mediana": 4.4779,
+      "max": 4.9753,
+      "ms": [
+        4.9163,
+        4.6259,
+        4.4484,
+        4.5074,
+        4.3084,
+        4.1837,
+        4.1727,
+        4.9753,
+        4.5485,
+        3.9071
+      ],
+      "neto": "1524202.50"
+    },
+    {
+      "n": 1000,
+      "min": 8.7608,
+      "mediana": 10.22195,
+      "max": 12.4029,
+      "ms": [
+        9.4581,
+        10.9812,
+        12.4029,
+        11.1823,
+        9.8924,
+        9.1664,
+        8.7608,
+        10.5515,
+        11.5172,
+        8.9152
+      ],
+      "neto": "3048405.00"
+    }
+  ]
 }

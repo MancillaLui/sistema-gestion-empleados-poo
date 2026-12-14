@@ -9,6 +9,7 @@ import sqlite3
 from typing import Any
 
 import pytest
+from decimal import Decimal
 
 from src.aplicacion import ServicioEmpleados
 from src.modelos import (CatalogoModalidades, Empleado, EmpleadoPlanilla, EmpleadoPorHoras,
@@ -62,13 +63,13 @@ class TestRequisitos(BaseCaso):
         assert self.agregar().calcular_salario() == 2175
 
     def test_P06_159_horas(self) -> None:
-        assert self.agregar("por_horas", horas=159, tarifa_hora=15).calcular_salario() == 2074.95
+        assert self.agregar("por_horas", horas=159, tarifa_hora=15).calcular_salario() == Decimal("2074.95")
 
     def test_P07_160_horas(self) -> None:
         assert self.agregar("por_horas", horas=160, tarifa_hora=15).calcular_salario() == 2088
 
     def test_P08_161_horas(self) -> None:
-        assert self.agregar("por_horas", horas=161, tarifa_hora=15).calcular_salario() == 2104.31
+        assert self.agregar("por_horas", horas=161, tarifa_hora=15).calcular_salario() == Decimal("2104.31")
 
     def test_P09_gerente(self) -> None:
         assert self.agregar("gerente", sueldo_base=6000, bono=1500).calcular_salario() == 6525
@@ -76,7 +77,7 @@ class TestRequisitos(BaseCaso):
     def test_P10_aumento_planilla(self) -> None:
         self.agregar()
         assert self.servicio.aumentar(10, dni="70123456") == 1
-        assert self.servicio.empresa.buscar("70123456").calcular_salario() == 2392.50
+        assert self.servicio.empresa.buscar("70123456").calcular_salario() == Decimal("2392.50")
 
     def test_P11_aumento_cero_dominio(self) -> None:
         empleado = self.agregar()
@@ -86,7 +87,7 @@ class TestRequisitos(BaseCaso):
     def test_P12_aumento_horas(self) -> None:
         self.agregar("por_horas", horas=170, tarifa_hora=15)
         self.servicio.aumentar(10, dni="70123456")
-        assert self.servicio.empresa.buscar("70123456").calcular_salario() == 2476.24
+        assert self.servicio.empresa.buscar("70123456").calcular_salario() == Decimal("2476.24")
 
     def test_P13_aumento_inexistente(self) -> None:
         assert self.servicio.empresa.aumentar_sueldo("99999999", 10) is False
@@ -106,7 +107,7 @@ class TestRequisitos(BaseCaso):
     def test_P17_total_consolidado(self) -> None:
         self.ejemplo()
         self.servicio.eliminar("73456789")
-        assert self.planilla().total == 11168.62
+        assert self.planilla().total == Decimal("11168.62")
 
     def test_P18_practicante(self) -> None:
         assert self.agregar("practicante", subvencion=1025).calcular_salario() == 1025
@@ -114,11 +115,11 @@ class TestRequisitos(BaseCaso):
     def test_P19_aumento_practicante(self) -> None:
         self.agregar("practicante", subvencion=1025)
         self.servicio.aumentar(10, dni="70123456")
-        assert self.servicio.empresa.buscar("70123456").calcular_salario() == 1127.50
+        assert self.servicio.empresa.buscar("70123456").calcular_salario() == Decimal("1127.50")
 
     def test_P20_total_con_practicante(self) -> None:
         self.ejemplo()
-        assert self.planilla().total == 12193.62
+        assert self.planilla().total == Decimal("12193.62")
 
 
 class TestPilares(BaseCaso):
@@ -185,7 +186,7 @@ class TestValidacion(BaseCaso):
             EmpleadoPorHoras("12345678", "Test", 1.5, 15)
 
     def test_acepta_coma_decimal_y_cero(self) -> None:
-        assert Validacion.numero("15,50", "Tarifa") == 15.5
+        assert Validacion.numero("15,50", "Tarifa") == Decimal("15.5")
         assert Practicante("00123456", "Test", 0).calcular_salario() == 0
 
     @pytest.mark.parametrize("periodo", ["2026-13", "2026-00", "2026-1", "diciembre", "", "26-12"])
@@ -209,7 +210,7 @@ class TestGestionPersistencia(BaseCaso):
     def test_reabrir_recupera_todas_modalidades(self) -> None:
         self.ejemplo()
         otra = ServicioEmpleados(RepositorioSQLite(self.ruta, CatalogoModalidades()), CatalogoModalidades())
-        assert otra.planilla("2026-12").total == 12193.62
+        assert otra.planilla("2026-12").total == Decimal("12193.62")
         assert len(otra.empresa.todos()) == 4
 
     def test_editar_cambia_modalidad_y_departamento(self) -> None:
@@ -263,7 +264,7 @@ class TestGestionPersistencia(BaseCaso):
     def test_aumento_global(self) -> None:
         self.ejemplo()
         assert self.servicio.aumentar(10) == 4
-        assert self.servicio.empresa.buscar("73456789").calcular_salario() == 1127.5
+        assert self.servicio.empresa.buscar("73456789").calcular_salario() == Decimal("1127.5")
 
     def test_filtros_combinados(self) -> None:
         self.ejemplo()
@@ -327,7 +328,7 @@ class TestPlanillasReportes(BaseCaso):
         self.servicio.aumentar(10)
         self.servicio.eliminar("70123456")
         historica = self.repositorio.obtener_planilla(identificador)
-        assert historica.total == 12193.62
+        assert historica.total == Decimal("12193.62")
         assert len(historica.filas) == 4
         assert historica == planilla
         with pytest.raises(FrozenInstanceError):
@@ -404,10 +405,14 @@ class TestPlanillasReportes(BaseCaso):
 
 
 class TestInterfaz(BaseCaso):
-    def test_navegacion_dialogos_registro_y_edicion(self) -> None:
+    def test_navegacion_dialogos_registro_y_edicion(self, raiz) -> None:
         from src.interfaz import AplicacionEscritorio, DialogoAumento, DialogoEmpleado, DialogoPlanilla
 
-        app = AplicacionEscritorio(self.servicio, self.ruta, True)
+        app = raiz
+        app.servicio = self.servicio
+        app.ruta_datos = self.ruta
+        app.mostrar("resumen")
+        manejador = app.report_callback_exception
         app.withdraw()
         errores = []
         app.report_callback_exception = lambda *args: errores.append(args)
@@ -446,7 +451,7 @@ class TestInterfaz(BaseCaso):
             assert self.repositorio.cargar().buscar("00123456").calcular_salario() == 1100
             assert errores == []
         finally:
-            app.destroy()
+            app.report_callback_exception = manejador
 
     def _validar_botones(self, app: Any) -> None:
         pendientes = [app.vista]
